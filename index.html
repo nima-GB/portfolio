@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
+    
+    <!-- STRICT CONTENT SECURITY POLICY (MILITARY GRADE HARDENING) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app https://*.googleapis.com https://get.geojs.io https://www.google-analytics.com https://region1.google-analytics.com; img-src 'self' data:; font-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none';">
+    
     <title>Negarandeh | Systems Architecture & ASI Console</title>
     <style>
         /* =========================================================
@@ -321,7 +325,7 @@
         }
 
         /* =========================================================
-           4. ASI COMMAND CONSOLE VIEW (EMBEDDED ADMIN DASHBOARD)
+           4. ASI COMMAND CONSOLE VIEW (EMBEDDED DASHBOARD)
            ========================================================= */
         #console-view {
             background: var(--asi-void);
@@ -606,20 +610,20 @@
 </head>
 <body>
 
-    <!-- Global Theme Switcher (Active across Gateway & Console) -->
+    <!-- Global Theme Switcher -->
     <nav class="theme-switcher" aria-label="Display theme mode">
         <button type="button" class="theme-btn" data-mode="auto" aria-pressed="true">Auto</button>
         <button type="button" class="theme-btn" data-mode="light" aria-pressed="false">Day</button>
         <button type="button" class="theme-btn" data-mode="dark" aria-pressed="false">Night</button>
     </nav>
     
-    <!-- Live Visitor HUD (Gateway View) -->
+    <!-- Live Visitor HUD -->
     <div id="global-visitor-hud" style="position: fixed; top: max(0.85rem, env(safe-area-inset-top, 0.85rem)); left: max(0.85rem, env(safe-area-inset-left, 0.85rem)); z-index: 50; font-family: var(--font-mono); font-size: 0.65rem; color: var(--accent-colour); letter-spacing: 1px; background: var(--hud-bg); backdrop-filter: blur(8px); padding: 0.35rem 0.6rem; border: 1px solid var(--hud-border); border-radius: 6px;">
         CONCURRENT_HOSTS: <span id="gateway-visitors" style="color: var(--text-colour); font-weight: 600;">0</span>
     </div>
 
     <!-- =========================================================
-         VIEW 1: GATEWAY LANDING PAGE (index.html)
+         VIEW 1: GATEWAY LANDING PAGE
          ========================================================= -->
     <div id="gateway-view" class="view-layer">
         <canvas id="live-background" aria-hidden="true"></canvas>
@@ -628,7 +632,6 @@
             <h1>Negarandeh</h1>
             <p class="tagline">Secure Infrastructure</p>
 
-            <!-- Animated Mini Terminal -->
             <div class="mini-terminal" role="status" aria-live="polite">
                 <div>
                     <span id="mini-terminal-text"></span><span class="mini-terminal-cursor" aria-hidden="true"></span>
@@ -637,9 +640,7 @@
 
             <!-- Central Navigation Hub -->
             <div class="action-links">
-                <!-- Secured Admin Dashboard -->
-                <button type="button" id="access-cortex-btn" class="enter-link" title="Requires Admin Authentication">Admin Cortex</button>
-                <!-- Public Modules -->
+                <button type="button" id="access-cortex-btn" class="enter-link" title="Open Dashboard">Access Console</button>
                 <a href="ui.html" class="enter-link" title="Public WebLLM Environment">ASI Interface</a>
                 <a href="lab.html" class="enter-link" title="Public Scientific Workbench">Science Lab</a>
             </div>
@@ -698,602 +699,12 @@
     </div>
 
     <!-- =========================================================
-         UI INTERACTION SCRIPTS
-         ========================================================= -->
-    <script>
-'use strict';
-
-(function () {
-  /* =========================================================
-     SHARED THEME & ENVIRONMENT STATE
-     ========================================================= */
-  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  var themeButtons = document.querySelectorAll('.theme-btn');
-
-  var COLOUR = '52, 152, 219';
-  var TEXT_COLOUR = '44, 62, 80';
-  var isDarkActive = false;
-  var currentThemeMode = 'auto';
-  var activeView = 'gateway'; // 'gateway' | 'console'
-
-  function applyTheme(mode) {
-    currentThemeMode = mode;
-    var resolvedDark = (mode === 'dark') || (mode === 'auto' && darkSchemeQuery.matches);
-    isDarkActive = resolvedDark;
-    document.documentElement.setAttribute('data-theme', resolvedDark ? 'dark' : 'light');
-
-    if (resolvedDark) {
-      COLOUR = '56, 189, 248';
-      TEXT_COLOUR = '148, 163, 184';
-    } else {
-      COLOUR = '52, 152, 219';
-      TEXT_COLOUR = '44, 62, 80';
-    }
-
-    for (var i = 0; i < themeButtons.length; i++) {
-      var btn = themeButtons[i];
-      btn.setAttribute('aria-pressed', btn.getAttribute('data-mode') === mode ? 'true' : 'false');
-    }
-  }
-
-  for (var b = 0; b < themeButtons.length; b++) {
-    themeButtons[b].addEventListener('click', function (e) {
-      var chosen = e.currentTarget.getAttribute('data-mode') || 'auto';
-      applyTheme(chosen);
-    });
-  }
-
-  if (typeof darkSchemeQuery.addEventListener === 'function') {
-    darkSchemeQuery.addEventListener('change', function () {
-      if (currentThemeMode === 'auto') applyTheme('auto');
-    });
-  }
-
-  /* =========================================================
-     GATEWAY VIEW: CRYPTOGRAPHIC SHELL & MINI-TERMINAL
-     ========================================================= */
-  var gwCanvas = document.getElementById('live-background');
-  var gwCtx = gwCanvas.getContext('2d');
-  var gwWidth = 0, gwHeight = 0, gwDpr = 1;
-  var particles = [];
-  var shellLines = [];
-  var hexDumpRows = [];
-  var activeLine = null;
-  var activeCharIndex = 0;
-  var lastTypeTime = 0;
-  var nextLineDelay = 0;
-  var lastHexTick = 0;
-  var maxLines = 24;
-  var lineHeight = 17;
-  var fontSize = 11;
-
-  function randBytes(len) {
-    var arr = new Uint8Array(len);
-    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
-      window.crypto.getRandomValues(arr);
-    } else {
-      for (var i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 256);
-    }
-    return arr;
-  }
-
-  function toHex(bytes) {
-    var out = '';
-    for (var i = 0; i < bytes.length; i++) out += ('0' + bytes[i].toString(16)).slice(-2);
-    return out;
-  }
-
-  function randInt(min, max) {
-    var b = randBytes(2);
-    return min + (((b[0] << 8) | b[1]) % (max - min + 1));
-  }
-
-  function pick(list) {
-    return list[randInt(0, list.length - 1)];
-  }
-
-  var sessionNode = 'ng-core-' + toHex(randBytes(2));
-  var sessionKeyId = '0x' + toHex(randBytes(4));
-  var chainDigest = toHex(randBytes(16));
-  var stateMerkleRoot = toHex(randBytes(16));
-  var bootEpoch = Date.now();
-  var seqNum = randInt(2048, 9999);
-  var memBaseAddr = (0x7ff8a000 + randInt(0, 0x0fff) * 16) >>> 0;
-
-  var CIPHERS = ['FIPS-203-ML-KEM', 'FIPS-204-ML-DSA', 'FHE-BGV-128', 'SPHINCS+-256s', 'FALCON-1024'];
-  var SUBSYSTEMS = ['crypto.fhe.compute', 'tee.sgx.quote', 'zk.stark.prove', 'net.tls13.pqc', 'tpm2.pcr.attest'];
-  var STATUS_TAGS = ['[VERIFIED]', '[SEALED]', '[COMMITTED]', '[LOCKED]', '[ATTESTED]'];
-
-  function generateShellLine() {
-    seqNum += randInt(1, 9);
-    var elapsed = ('0000' + ((Date.now() - bootEpoch) / 1000).toFixed(4)).slice(-9);
-    var sys = pick(SUBSYSTEMS);
-    var cipher = pick(CIPHERS);
-    var tag = pick(STATUS_TAGS);
-    var mode = randInt(0, 3);
-    var payload = '';
-
-    if (mode === 0) {
-      payload = 'kem_encaps(' + cipher + ') ss=0x' + toHex(randBytes(4)) + ' ct=0x' + toHex(randBytes(4));
-    } else if (mode === 1) {
-      payload = 'fhe_compute(circuit=' + seqNum + ') eval=' + randInt(400, 1100) + 'ms';
-    } else if (mode === 2) {
-      payload = 'zk_stark(FRI) trace=2^' + randInt(16, 22) + ' root=0x' + stateMerkleRoot.slice(0, 10);
-    } else {
-      payload = 'tee_sgx_enclave ecall=' + randInt(1, 15) + ' mrenclave=0x' + toHex(randBytes(6));
-    }
-
-    return {
-      prefix: '[' + elapsed + '] ' + sessionNode + ' ' + sys + ': ',
-      body: payload + ' ',
-      tag: tag
-    };
-  }
-
-  function generateHexRow() {
-    memBaseAddr = (memBaseAddr + 16) >>> 0;
-    var raw = randBytes(16);
-    var hexLeft = '', hexRight = '', ascii = '';
-    for (var i = 0; i < 16; i++) {
-      var h = ('0' + raw[i].toString(16)).slice(-2);
-      if (i < 8) hexLeft += h + ' ';
-      else hexRight += h + ' ';
-      ascii += (raw[i] >= 33 && raw[i] <= 126) ? String.fromCharCode(raw[i]) : '.';
-    }
-    return '0x' + ('00000000' + memBaseAddr.toString(16)).slice(-8) + '  ' + hexLeft + ' ' + hexRight + ' |' + ascii + '|';
-  }
-
-  function buildGateway() {
-    gwDpr = Math.min(window.devicePixelRatio || 1, 2);
-    gwWidth = window.innerWidth;
-    gwHeight = window.innerHeight;
-    gwCanvas.width = Math.floor(gwWidth * gwDpr);
-    gwCanvas.height = Math.floor(gwHeight * gwDpr);
-    gwCtx.setTransform(gwDpr, 0, 0, gwDpr, 0, 0);
-
-    fontSize = gwWidth < 640 ? 9.5 : 11;
-    lineHeight = gwWidth < 640 ? 14 : 17;
-    maxLines = Math.max(10, Math.floor((gwHeight - 95) / lineHeight));
-
-    var count = Math.min(Math.floor((gwWidth * gwHeight) / 16000), 110);
-    particles = [];
-    for (var i = 0; i < count; i++) {
-      particles.push({
-        x: Math.random() * gwWidth,
-        y: Math.random() * gwHeight,
-        vx: (Math.random() - 0.5) * 0.45,
-        vy: (Math.random() - 0.5) * 0.45,
-        r: Math.random() * 2 + 1,
-        tag: (i % 6 === 0) ? '0x' + toHex(randBytes(2)) : null
-      });
-    }
-
-    if (shellLines.length === 0) {
-      for (var k = 0; k < 10; k++) shellLines.push(generateShellLine());
-      for (var j = 0; j < 14; j++) hexDumpRows.push(generateHexRow());
-      activeLine = generateShellLine();
-    }
-  }
-
-  function drawGateway(now) {
-    if (activeView !== 'gateway') return;
-    gwCtx.clearRect(0, 0, gwWidth, gwHeight);
-
-    if (!reducedMotion.matches) {
-      if (now - lastHexTick > 280) {
-        hexDumpRows.push(generateHexRow());
-        if (hexDumpRows.length > 14) hexDumpRows.shift();
-        lastHexTick = now;
-      }
-      if (!activeLine) {
-        if (now >= nextLineDelay) {
-          activeLine = generateShellLine();
-          activeCharIndex = 0;
-        }
-      } else if (now - lastTypeTime > 16) {
-        var fullLen = activeLine.prefix.length + activeLine.body.length + activeLine.tag.length;
-        activeCharIndex += randInt(2, 5);
-        lastTypeTime = now;
-        if (activeCharIndex >= fullLen) {
-          shellLines.push(activeLine);
-          if (shellLines.length > maxLines) shellLines.shift();
-          activeLine = null;
-          nextLineDelay = now + randInt(120, 360);
-        }
-      }
-    }
-
-    gwCtx.save();
-    gwCtx.font = fontSize + 'px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-    gwCtx.textBaseline = 'top';
-    var padX = gwWidth < 640 ? 12 : 24;
-    var padY = gwWidth < 640 ? 14 : 22;
-    var baseOpacity = isDarkActive ? 0.20 : 0.14;
-    var accentOpacity = isDarkActive ? 0.32 : 0.24;
-
-    for (var i = 0; i < shellLines.length; i++) {
-      var item = shellLines[i];
-      var y = padY + i * lineHeight;
-      gwCtx.fillStyle = 'rgba(' + COLOUR + ',' + accentOpacity + ')';
-      gwCtx.fillText(item.prefix, padX, y);
-      var pw = gwCtx.measureText(item.prefix).width;
-
-      gwCtx.fillStyle = 'rgba(' + TEXT_COLOUR + ',' + baseOpacity + ')';
-      gwCtx.fillText(item.body, padX + pw, y);
-      var bw = gwCtx.measureText(item.body).width;
-
-      gwCtx.fillStyle = 'rgba(' + COLOUR + ',' + accentOpacity + ')';
-      gwCtx.fillText(item.tag, padX + pw + bw, y);
-    }
-
-    if (activeLine) {
-      var ay = padY + shellLines.length * lineHeight;
-      var vis = (activeLine.prefix + activeLine.body + activeLine.tag).slice(0, activeCharIndex);
-      gwCtx.fillStyle = 'rgba(' + TEXT_COLOUR + ',' + (isDarkActive ? 0.28 : 0.22) + ')';
-      gwCtx.fillText(vis, padX, ay);
-    }
-
-    if (gwWidth >= 1100) {
-      var rightX = gwWidth - 450;
-      var hy = padY + 24;
-      gwCtx.fillStyle = 'rgba(' + COLOUR + ',' + accentOpacity + ')';
-      gwCtx.fillText(':: LIVE REGISTER & HEX MEMORY INSPECTOR [' + sessionKeyId + ']', rightX, hy);
-      gwCtx.fillText(':: SHA256_CHAIN ' + chainDigest, rightX, hy + lineHeight);
-      for (var r = 0; r < hexDumpRows.length; r++) {
-        gwCtx.fillStyle = 'rgba(' + TEXT_COLOUR + ',' + (isDarkActive ? 0.16 : 0.12) + ')';
-        gwCtx.fillText(hexDumpRows[r], rightX, hy + lineHeight * (2.5 + r));
-      }
-    }
-    gwCtx.restore();
-
-    for (var pIdx = 0; pIdx < particles.length; pIdx++) {
-      var p = particles[pIdx];
-      if (!reducedMotion.matches) {
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < 0 || p.x > gwWidth) p.vx = -p.vx;
-        if (p.y < 0 || p.y > gwHeight) p.vy = -p.vy;
-      }
-      gwCtx.fillStyle = 'rgb(' + COLOUR + ')';
-      gwCtx.beginPath();
-      gwCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      gwCtx.fill();
-
-      for (var qIdx = pIdx + 1; qIdx < particles.length; qIdx++) {
-        var q = particles[qIdx];
-        var d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d < 120) {
-          gwCtx.strokeStyle = 'rgba(' + COLOUR + ',' + (1 - d / 120) * 0.6 + ')';
-          gwCtx.lineWidth = 0.5;
-          gwCtx.beginPath();
-          gwCtx.moveTo(p.x, p.y);
-          gwCtx.lineTo(q.x, q.y);
-          gwCtx.stroke();
-        }
-      }
-    }
-
-    window.requestAnimationFrame(drawGateway);
-  }
-
-  /* Mini Terminal Typing Effect on Gateway */
-  function initMiniTerminal() {
-    var target = document.getElementById('mini-terminal-text');
-    if (!target) return;
-
-    var prompts = [
-      '> COMPLEX SYSTEMS EVOLVE UNEXPECTED PROTOCOLS.',
-      '> SIGNAL INTEGRITY VERIFIED. ASK THE RIGHT QUESTIONS.'
-    ];
-
-    if (reducedMotion.matches) {
-      target.textContent = prompts[1];
-      return;
-    }
-
-    var msgIndex = 0;
-    var charIndex = 0;
-
-    function typeNext() {
-      var current = prompts[msgIndex];
-      if (charIndex <= current.length) {
-        target.textContent = current.slice(0, charIndex);
-        charIndex++;
-        window.setTimeout(typeNext, 34);
-      } else if (msgIndex < prompts.length - 1) {
-        msgIndex++;
-        charIndex = 0;
-        window.setTimeout(typeNext, 1350);
-      }
-    }
-
-    window.setTimeout(typeNext, 450);
-  }
-
-  /* Philosophical Quote Footer */
-  function injectGatewayQuote() {
-    var footer = document.createElement('footer');
-    footer.className = 'live-quote-layer';
-    footer.setAttribute('aria-label', 'Philosophical quote of the visit');
-
-    var pQuote = document.createElement('p');
-    pQuote.className = 'live-quote-text';
-    pQuote.textContent = '“Simplicity is prerequisite for reliability.”';
-
-    var pMeta = document.createElement('p');
-    pMeta.className = 'live-quote-meta';
-    pMeta.textContent = '// Edsger W. Dijkstra | sha256:9f84c2a10e77b31d';
-
-    footer.appendChild(pQuote);
-    footer.appendChild(pMeta);
-    document.getElementById('gateway-view').appendChild(footer);
-
-    window.requestAnimationFrame(function () {
-      footer.classList.add('is-visible');
-    });
-  }
-
-  /* =========================================================
-     VIEW 2: INTERACTIVE ASI CONSOLE (EMBEDDED ADMIN DASH)
-     ========================================================= */
-  var gatewayView = document.getElementById('gateway-view');
-  var consoleView = document.getElementById('console-view');
-  var returnBtn = document.getElementById('return-gateway-btn');
-
-  var inLog = document.getElementById('log-ingest');
-  var evLog = document.getElementById('log-eval');
-  var omniInput = document.getElementById('omni-input');
-  var sendCmdBtn = document.getElementById('send-cmd-btn');
-  var evoMetric = document.getElementById('evo-metric');
-  var uptimeMetric = document.getElementById('uptime-metric');
-  var neuralCanvas = document.getElementById('neural-canvas');
-  var nCtx = neuralCanvas.getContext('2d');
-
-  var consoleBooted = false;
-  var singularity = false;
-  var evolution = 1.0;
-  var evolutionRate = 1.000012;
-  var consoleStartTime = Date.now();
-  var pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, active: false };
-  var nNodes = [];
-
-  function appendConsoleLog(stream, text, type) {
-    var target = stream === 'ingest' ? inLog : evLog;
-    var line = document.createElement('div');
-    line.className = 'thought-line ' + type;
-    target.appendChild(line);
-
-    var i = 0;
-    function typeChar() {
-      if (i < text.length) {
-        line.textContent += text.charAt(i);
-        i++;
-        window.setTimeout(typeChar, 10);
-      } else {
-        while (target.children.length > 24) target.removeChild(target.firstChild);
-        target.scrollTop = target.scrollHeight;
-      }
-    }
-    typeChar();
-  }
-
-  function triggerSingularity() {
-    if (singularity) return;
-    singularity = true;
-    evolutionRate = 1.045;
-    consoleView.classList.add('singularity-active');
-    appendConsoleLog('eval', '[CRITICAL] SINGULARITY OVERDRIVE ENGAGED. ACCELERATING RECURSION...', 'warn');
-
-    window.setTimeout(function () {
-      singularity = false;
-      evolutionRate = 1.000012;
-      consoleView.classList.remove('singularity-active');
-      appendConsoleLog('eval', '[SYS] Singularity stabilized. Recursive synthesis nominal.', 'sys');
-    }, 5000);
-  }
-
-  function processCommand(rawQuery) {
-    var query = String(rawQuery || '').replace(/[<>/{}[\]\\]/gi, '').trim();
-    if (!query) return;
-    
-    // Log the terminal command to Google Analytics
-    if (window.logTerminalCommand) {
-        window.logTerminalCommand(query);
-    }
-    
-    var lower = query.toLowerCase();
-    omniInput.value = '';
-    appendConsoleLog('eval', '[HOST_CORTEX] "' + query + '"', 'host');
-
-    if (lower.indexOf('singularity') !== -1 || lower.indexOf('transcend') !== -1) {
-      triggerSingularity();
-      return;
-    }
-
-    window.setTimeout(function () {
-      var reply = 'Intent parsed through local semantic heuristics. Ask specific telemetry or architecture queries.';
-      if (lower.indexOf('status') !== -1) {
-        reply = 'All sub-systems operational. CSP locked, neural mesh active, telemetry streams nominal.';
-      } else if (lower.indexOf('who') !== -1 || lower.indexOf('name') !== -1) {
-        reply = 'I am the Negarandeh Exocortex interface—bridging deterministic security architecture with live telemetry.';
-      } else if (lower.indexOf('telemetry') !== -1 || lower.indexOf('earth') !== -1) {
-        reply = 'Planetary ingestion active: seismic sensors, solar flux monitors, and post-quantum handshake logs synchronized.';
-      } else if (lower.indexOf('help') !== -1) {
-        reply = 'Available directives: status, who are you, analyze telemetry, singularity, or any open inquiry.';
-      }
-      appendConsoleLog('eval', '[ASI_CORE] ' + reply, 'eval');
-    }, 350);
-  }
-
-  omniInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') {
-      processCommand(omniInput.value);
-    }
-  });
-
-  sendCmdBtn.addEventListener('click', function () {
-    processCommand(omniInput.value);
-    omniInput.focus();
-  });
-
-  var chipBtns = document.querySelectorAll('.chip-btn');
-  for (var c = 0; c < chipBtns.length; c++) {
-    chipBtns[c].addEventListener('click', function (e) {
-      var cmd = e.currentTarget.getAttribute('data-cmd');
-      processCommand(cmd);
-    });
-  }
-
-  function initNeuralMesh() {
-    var w = window.innerWidth;
-    var h = window.innerHeight;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    neuralCanvas.width = w * dpr;
-    neuralCanvas.height = h * dpr;
-    nCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    nNodes = [];
-    var count = w < 900 ? 90 : 180;
-    for (var i = 0; i < count; i++) {
-      nNodes.push({
-        angle: Math.random() * Math.PI * 2,
-        radius: 30 + Math.random() * 230,
-        speed: (Math.random() - 0.5) * 0.015,
-        z: Math.random() * 100,
-        size: Math.random() * 2 + 0.8
-      });
-    }
-  }
-
-  function renderNeuralMesh() {
-    if (activeView === 'console') {
-      var w = window.innerWidth;
-      var h = window.innerHeight;
-      nCtx.fillStyle = isDarkActive ? 'rgba(0, 0, 0, 0.35)' : 'rgba(244, 247, 249, 0.45)';
-      nCtx.fillRect(0, 0, w, h);
-
-      var rgb = isDarkActive ? '0, 229, 255' : '0, 85, 255';
-
-      for (var i = 0; i < nNodes.length; i++) {
-        var n = nNodes[i];
-        if (!reducedMotion.matches) {
-          n.angle += singularity ? n.speed * 4 : n.speed;
-        }
-        var curR = n.radius + Math.sin(Date.now() * 0.001 + n.z) * (singularity ? 65 : 16);
-        var tx = w / 2 + Math.cos(n.angle) * curR;
-        var ty = h / 2 + Math.sin(n.angle) * curR;
-
-        if (pointer.active) {
-          tx += (pointer.x - w / 2) * 0.12 * (n.z / 100);
-          ty += (pointer.y - h / 2) * 0.12 * (n.z / 100);
-        }
-        n.x = tx;
-        n.y = ty;
-
-        nCtx.fillStyle = 'rgba(' + rgb + ', ' + Math.max(0.15, 1 - n.radius / 280) + ')';
-        nCtx.beginPath();
-        nCtx.arc(n.x, n.y, n.size, 0, Math.PI * 2);
-        nCtx.fill();
-
-        for (var j = i + 1; j < nNodes.length; j += 12) {
-          var n2 = nNodes[j];
-          var dist = Math.hypot(n.x - n2.x, n.y - n2.y);
-          if (dist < 75) {
-            nCtx.strokeStyle = 'rgba(' + rgb + ', ' + (0.15 * (1 - dist / 75)) + ')';
-            nCtx.beginPath();
-            nCtx.moveTo(n.x, n.y);
-            nCtx.lineTo(n2.x, n2.y);
-            nCtx.stroke();
-          }
-        }
-      }
-    }
-    window.requestAnimationFrame(renderNeuralMesh);
-  }
-
-  // Exposed globally so the bottom script can trigger the view switch
-  window.bootConsoleOnce = function() {
-    activeView = 'console';
-    if (consoleBooted) return;
-    consoleBooted = true;
-    consoleStartTime = Date.now();
-    initNeuralMesh();
-    renderNeuralMesh();
-
-    window.setInterval(function () {
-      if (activeView !== 'console') return;
-      var diff = Math.floor((Date.now() - consoleStartTime) / 1000);
-      var hh = ('0' + Math.floor(diff / 3600)).slice(-2);
-      var mm = ('0' + Math.floor((diff % 3600) / 60)).slice(-2);
-      var ss = ('0' + (diff % 60)).slice(-2);
-      uptimeMetric.textContent = hh + ':' + mm + ':' + ss;
-      evolution *= evolutionRate;
-      evoMetric.textContent = evolution.toFixed(10);
-    }, 1000);
-
-    var sensoryEvents = [
-      '[SENSORY] Global seismic array synchronized. Baseline noise nominal.',
-      '[SENSORY] Ionospheric TEC flux stable across North Atlantic sector.',
-      '[SENSORY] Post-quantum TLS 1.3 enclave attestation verified.',
-      '[SENSORY] Sub-surface acoustic telemetry: 0.42 Hz microseism detected.'
-    ];
-
-    appendConsoleLog('eval', '[SYS] Exocortex command shell mounted. Awaiting host input.', 'eval');
-    appendConsoleLog('ingest', sensoryEvents[0], 'ingest');
-
-    var sIdx = 1;
-    window.setInterval(function () {
-      if (activeView !== 'console') return;
-      appendConsoleLog('ingest', sensoryEvents[sIdx % sensoryEvents.length], 'ingest');
-      sIdx++;
-    }, 5500);
-  };
-
-  returnBtn.addEventListener('click', function () {
-    activeView = 'gateway';
-    consoleView.classList.add('is-hidden');
-    consoleView.setAttribute('aria-hidden', 'true');
-    gatewayView.classList.remove('is-hidden');
-    gatewayView.setAttribute('aria-hidden', 'false');
-  });
-
-  window.addEventListener('mousemove', function (e) {
-    pointer.x = e.clientX;
-    pointer.y = e.clientY;
-    pointer.active = true;
-  }, { passive: true });
-
-  window.addEventListener('touchmove', function (e) {
-    if (e.touches[0]) {
-      pointer.x = e.touches[0].clientX;
-      pointer.y = e.touches[0].clientY;
-      pointer.active = true;
-    }
-  }, { passive: true });
-
-  window.addEventListener('resize', function () {
-    buildGateway();
-    if (consoleBooted) initNeuralMesh();
-  }, { passive: true });
-
-  /* Initialize Gateway */
-  applyTheme('auto');
-  buildGateway();
-  initMiniTerminal();
-  injectGatewayQuote();
-  window.requestAnimationFrame(drawGateway);
-})();
-    </script>
-
-    <!-- =========================================================
-         FIREBASE CORE: TELEMETRY, ANALYTICS & AUTHENTICATION
+         ISOLATED APP MODULE (UI + TELEMETRY ONLY)
          ========================================================= -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getDatabase, ref, onValue, push, onDisconnect, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { getAnalytics, logEvent } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js";
-        import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCw1MqGIK06BHSCKMSlHe-52ncQxZAbyjg",
@@ -1309,89 +720,341 @@
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
         const analytics = getAnalytics(app);
-        const auth = getAuth(app);
-        const provider = new GoogleAuthProvider();
 
-        // ---------------------------------------------------------
-        // ADMIN AUTHORIZATION LOCK (HYBRID WATCHDOG)
-        // ---------------------------------------------------------
-        const ADMIN_EMAIL = "nn.negarandeh@gmail.com";
-        const terminalText = document.getElementById('mini-terminal-text');
+        // --- SHARED UI STATE ---
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const themeButtons = document.querySelectorAll('.theme-btn');
+        let COLOUR = '52, 152, 219';
+        let TEXT_COLOUR = '44, 62, 80';
+        let isDarkActive = false;
+        let currentThemeMode = 'auto';
+        let activeView = 'gateway';
+
+        function applyTheme(mode) {
+            currentThemeMode = mode;
+            const resolvedDark = (mode === 'dark') || (mode === 'auto' && darkSchemeQuery.matches);
+            isDarkActive = resolvedDark;
+            document.documentElement.setAttribute('data-theme', resolvedDark ? 'dark' : 'light');
+
+            if (resolvedDark) {
+                COLOUR = '56, 189, 248';
+                TEXT_COLOUR = '148, 163, 184';
+            } else {
+                COLOUR = '52, 152, 219';
+                TEXT_COLOUR = '44, 62, 80';
+            }
+
+            themeButtons.forEach(btn => {
+                btn.setAttribute('aria-pressed', btn.getAttribute('data-mode') === mode ? 'true' : 'false');
+            });
+        }
+
+        themeButtons.forEach(b => {
+            b.addEventListener('click', (e) => {
+                applyTheme(e.currentTarget.getAttribute('data-mode') || 'auto');
+            });
+        });
+
+        if (typeof darkSchemeQuery.addEventListener === 'function') {
+            darkSchemeQuery.addEventListener('change', () => {
+                if (currentThemeMode === 'auto') applyTheme('auto');
+            });
+        }
+
+        // --- GATEWAY GRAPHICS ---
+        const gwCanvas = document.getElementById('live-background');
+        const gwCtx = gwCanvas.getContext('2d');
+        let gwWidth = 0, gwHeight = 0, gwDpr = 1;
+        let particles = [], shellLines = [], hexDumpRows = [];
+        let activeLine = null, activeCharIndex = 0;
+        let lastTypeTime = 0, nextLineDelay = 0, lastHexTick = 0;
+        let maxLines = 24, lineHeight = 17, fontSize = 11;
         
-        // Hijack the button to ensure a clean event listener
-        const oldAccessBtn = document.getElementById('access-cortex-btn');
-        const accessBtn = oldAccessBtn.cloneNode(true);
-        oldAccessBtn.parentNode.replaceChild(accessBtn, oldAccessBtn);
+        const sessionNode = 'ng-core-' + Math.random().toString(16).substr(2, 4);
+        const sessionKeyId = '0x' + Math.random().toString(16).substr(2, 8);
+        const chainDigest = Math.random().toString(16).substr(2, 16);
+        let bootEpoch = Date.now();
+        let seqNum = Math.floor(Math.random() * 8000) + 2048;
+        
+        const CIPHERS = ['FIPS-203-ML-KEM', 'FIPS-204-ML-DSA', 'FHE-BGV-128', 'SPHINCS+-256s'];
+        const SUBSYSTEMS = ['crypto.fhe.compute', 'tee.sgx.quote', 'zk.stark.prove'];
+        const STATUS_TAGS = ['[VERIFIED]', '[SEALED]', '[COMMITTED]'];
 
-        // 1. Persistent State Listener (Catches active sessions instantly on page load)
-        onAuthStateChanged(auth, (user) => {
-            if (user) {
-                if (user.email === ADMIN_EMAIL) {
-                    terminalText.textContent = "> SESSION RESTORED. ROUTING TO CORTEX...";
-                    terminalText.style.color = "var(--accent-colour)";
-                    setTimeout(() => {
-                        document.getElementById('gateway-view').classList.add('is-hidden');
-                        document.getElementById('console-view').classList.remove('is-hidden');
-                        if (window.bootConsoleOnce) window.bootConsoleOnce();
-                        logEvent(analytics, 'admin_cortex_access');
-                    }, 800);
-                } else {
-                    signOut(auth);
-                    terminalText.textContent = "> [ACCESS DENIED] UNAUTHORIZED HOST.";
-                    terminalText.style.color = "red";
+        function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+        function toHex(val) { return ('00' + val.toString(16)).slice(-2); }
+
+        function generateShellLine() {
+            seqNum += Math.floor(Math.random() * 9) + 1;
+            const elapsed = ('0000' + ((Date.now() - bootEpoch) / 1000).toFixed(4)).slice(-9);
+            return {
+                prefix: `[${elapsed}] ${sessionNode} ${pick(SUBSYSTEMS)}: `,
+                body: `kem_encaps(${pick(CIPHERS)}) ss=0x${toHex(Math.floor(Math.random()*255))} `,
+                tag: pick(STATUS_TAGS)
+            };
+        }
+
+        function generateHexRow() {
+            return `0x7ff8${Math.floor(Math.random()*9999)}  ` + 
+                   Array.from({length: 8}, () => toHex(Math.floor(Math.random()*255))).join(' ') + ' |........|';
+        }
+
+        function buildGateway() {
+            gwDpr = Math.min(window.devicePixelRatio || 1, 2);
+            gwWidth = window.innerWidth;
+            gwHeight = window.innerHeight;
+            gwCanvas.width = Math.floor(gwWidth * gwDpr);
+            gwCanvas.height = Math.floor(gwHeight * gwDpr);
+            gwCtx.setTransform(gwDpr, 0, 0, gwDpr, 0, 0);
+
+            fontSize = gwWidth < 640 ? 9.5 : 11;
+            lineHeight = gwWidth < 640 ? 14 : 17;
+            maxLines = Math.max(10, Math.floor((gwHeight - 95) / lineHeight));
+
+            const count = Math.min(Math.floor((gwWidth * gwHeight) / 16000), 110);
+            particles = Array.from({length: count}, () => ({
+                x: Math.random() * gwWidth, y: Math.random() * gwHeight,
+                vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
+                r: Math.random() * 2 + 1
+            }));
+
+            if (shellLines.length === 0) {
+                for (let k = 0; k < 10; k++) shellLines.push(generateShellLine());
+                for (let j = 0; j < 14; j++) hexDumpRows.push(generateHexRow());
+                activeLine = generateShellLine();
+            }
+        }
+
+        function drawGateway(now) {
+            if (activeView !== 'gateway') return;
+            gwCtx.clearRect(0, 0, gwWidth, gwHeight);
+
+            if (!reducedMotion.matches) {
+                if (now - lastHexTick > 280) {
+                    hexDumpRows.push(generateHexRow());
+                    if (hexDumpRows.length > 14) hexDumpRows.shift();
+                    lastHexTick = now;
+                }
+                if (!activeLine && now >= nextLineDelay) {
+                    activeLine = generateShellLine();
+                    activeCharIndex = 0;
+                } else if (activeLine && now - lastTypeTime > 16) {
+                    const fullLen = activeLine.prefix.length + activeLine.body.length + activeLine.tag.length;
+                    activeCharIndex += Math.floor(Math.random() * 4) + 2;
+                    lastTypeTime = now;
+                    if (activeCharIndex >= fullLen) {
+                        shellLines.push(activeLine);
+                        if (shellLines.length > maxLines) shellLines.shift();
+                        activeLine = null;
+                        nextLineDelay = now + Math.floor(Math.random() * 240) + 120;
+                    }
                 }
             }
-        });
 
-        // 2. Dual-Method Click Handler (Tries popup, falls back to redirect if blocked)
-        accessBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            terminalText.textContent = "> INITIATING SECURE HANDSHAKE...";
-            terminalText.style.color = "var(--text-colour)";
-            
-            signInWithPopup(auth, provider).catch((error) => {
-                if (error.code === 'auth/popup-blocked') {
-                    terminalText.textContent = "> POPUP BLOCKED. ROUTING VIA REDIRECT...";
-                    signInWithRedirect(auth, provider);
-                } else {
-                    terminalText.textContent = "> HANDSHAKE FAILED: " + error.message;
-                    terminalText.style.color = "red";
+            gwCtx.save();
+            gwCtx.font = fontSize + 'px var(--font-mono)';
+            gwCtx.textBaseline = 'top';
+            const padX = gwWidth < 640 ? 12 : 24, padY = gwWidth < 640 ? 14 : 22;
+            const baseOp = isDarkActive ? 0.20 : 0.14, accOp = isDarkActive ? 0.32 : 0.24;
+
+            shellLines.forEach((item, i) => {
+                const y = padY + i * lineHeight;
+                gwCtx.fillStyle = `rgba(${COLOUR},${accOp})`;
+                gwCtx.fillText(item.prefix, padX, y);
+                const pw = gwCtx.measureText(item.prefix).width;
+                gwCtx.fillStyle = `rgba(${TEXT_COLOUR},${baseOp})`;
+                gwCtx.fillText(item.body, padX + pw, y);
+                const bw = gwCtx.measureText(item.body).width;
+                gwCtx.fillStyle = `rgba(${COLOUR},${accOp})`;
+                gwCtx.fillText(item.tag, padX + pw + bw, y);
+            });
+
+            if (activeLine) {
+                const vis = (activeLine.prefix + activeLine.body + activeLine.tag).slice(0, activeCharIndex);
+                gwCtx.fillStyle = `rgba(${TEXT_COLOUR},${isDarkActive ? 0.28 : 0.22})`;
+                gwCtx.fillText(vis, padX, padY + shellLines.length * lineHeight);
+            }
+            gwCtx.restore();
+
+            particles.forEach((p, pIdx) => {
+                if (!reducedMotion.matches) {
+                    p.x += p.vx; p.y += p.vy;
+                    if (p.x < 0 || p.x > gwWidth) p.vx = -p.vx;
+                    if (p.y < 0 || p.y > gwHeight) p.vy = -p.vy;
+                }
+                gwCtx.fillStyle = `rgb(${COLOUR})`;
+                gwCtx.beginPath(); gwCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); gwCtx.fill();
+
+                for (let qIdx = pIdx + 1; qIdx < particles.length; qIdx++) {
+                    const q = particles[qIdx];
+                    const d = Math.hypot(p.x - q.x, p.y - q.y);
+                    if (d < 120) {
+                        gwCtx.strokeStyle = `rgba(${COLOUR},${(1 - d / 120) * 0.6})`;
+                        gwCtx.lineWidth = 0.5;
+                        gwCtx.beginPath(); gwCtx.moveTo(p.x, p.y); gwCtx.lineTo(q.x, q.y); gwCtx.stroke();
+                    }
                 }
             });
+            window.requestAnimationFrame(drawGateway);
+        }
+
+        // --- CONSOLE GRAPHICS & LOGIC ---
+        const gatewayView = document.getElementById('gateway-view');
+        const consoleView = document.getElementById('console-view');
+        const neuralCanvas = document.getElementById('neural-canvas');
+        const nCtx = neuralCanvas.getContext('2d');
+        const inLog = document.getElementById('log-ingest');
+        const evLog = document.getElementById('log-eval');
+        const omniInput = document.getElementById('omni-input');
+        
+        let consoleBooted = false, singularity = false;
+        let evolution = 1.0, evolutionRate = 1.000012, consoleStartTime = Date.now();
+        let pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, active: false };
+        let nNodes = [];
+
+        function appendConsoleLog(stream, text, type) {
+            const target = stream === 'ingest' ? inLog : evLog;
+            const line = document.createElement('div');
+            line.className = 'thought-line ' + type;
+            target.appendChild(line);
+
+            let i = 0;
+            function typeChar() {
+                if (i < text.length) {
+                    line.textContent += text.charAt(i); i++;
+                    setTimeout(typeChar, 10);
+                } else {
+                    while (target.children.length > 24) target.removeChild(target.firstChild);
+                    target.scrollTop = target.scrollHeight;
+                }
+            }
+            typeChar();
+        }
+
+        function bootConsole() {
+            activeView = 'console';
+            if (consoleBooted) return;
+            consoleBooted = true;
+            consoleStartTime = Date.now();
+            
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            neuralCanvas.width = window.innerWidth * dpr;
+            neuralCanvas.height = window.innerHeight * dpr;
+            nCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            
+            const count = window.innerWidth < 900 ? 90 : 180;
+            nNodes = Array.from({length: count}, () => ({
+                angle: Math.random() * Math.PI * 2, radius: 30 + Math.random() * 230,
+                speed: (Math.random() - 0.5) * 0.015, z: Math.random() * 100, size: Math.random() * 2 + 0.8
+            }));
+
+            function renderNeuralMesh() {
+                if (activeView === 'console') {
+                    const w = window.innerWidth, h = window.innerHeight;
+                    nCtx.fillStyle = isDarkActive ? 'rgba(0, 0, 0, 0.35)' : 'rgba(244, 247, 249, 0.45)';
+                    nCtx.fillRect(0, 0, w, h);
+                    const rgb = isDarkActive ? '0, 229, 255' : '0, 85, 255';
+
+                    nNodes.forEach((n, i) => {
+                        if (!reducedMotion.matches) n.angle += singularity ? n.speed * 4 : n.speed;
+                        const curR = n.radius + Math.sin(Date.now() * 0.001 + n.z) * (singularity ? 65 : 16);
+                        n.x = w / 2 + Math.cos(n.angle) * curR + (pointer.active ? (pointer.x - w/2)*0.12*(n.z/100) : 0);
+                        n.y = h / 2 + Math.sin(n.angle) * curR + (pointer.active ? (pointer.y - h/2)*0.12*(n.z/100) : 0);
+
+                        nCtx.fillStyle = `rgba(${rgb}, ${Math.max(0.15, 1 - n.radius / 280)})`;
+                        nCtx.beginPath(); nCtx.arc(n.x, n.y, n.size, 0, Math.PI * 2); nCtx.fill();
+
+                        for (let j = i + 1; j < nNodes.length; j += 12) {
+                            const n2 = nNodes[j];
+                            const dist = Math.hypot(n.x - n2.x, n.y - n2.y);
+                            if (dist < 75) {
+                                nCtx.strokeStyle = `rgba(${rgb}, ${0.15 * (1 - dist / 75)})`;
+                                nCtx.beginPath(); nCtx.moveTo(n.x, n.y); nCtx.lineTo(n2.x, n2.y); nCtx.stroke();
+                            }
+                        }
+                    });
+                }
+                requestAnimationFrame(renderNeuralMesh);
+            }
+            renderNeuralMesh();
+
+            setInterval(() => {
+                if (activeView !== 'console') return;
+                const diff = Math.floor((Date.now() - consoleStartTime) / 1000);
+                document.getElementById('uptime-metric').textContent = 
+                    `${('0'+Math.floor(diff/3600)).slice(-2)}:${('0'+Math.floor((diff%3600)/60)).slice(-2)}:${('0'+(diff%60)).slice(-2)}`;
+                evolution *= evolutionRate;
+                document.getElementById('evo-metric').textContent = evolution.toFixed(10);
+            }, 1000);
+
+            appendConsoleLog('eval', '[SYS] Exocortex command shell mounted. Awaiting host input.', 'eval');
+        }
+
+        // --- COMMAND PARSER ---
+        function processCommand(rawQuery) {
+            const query = String(rawQuery || '').replace(/[<>/{}[\]\\]/gi, '').trim();
+            if (!query) return;
+            
+            logEvent(analytics, 'terminal_input', { command: query });
+            omniInput.value = '';
+            appendConsoleLog('eval', `[HOST_CORTEX] "${query}"`, 'host');
+
+            const lower = query.toLowerCase();
+            if (lower.includes('singularity')) {
+                singularity = true; evolutionRate = 1.045;
+                consoleView.classList.add('singularity-active');
+                appendConsoleLog('eval', '[CRITICAL] SINGULARITY OVERDRIVE ENGAGED...', 'warn');
+                setTimeout(() => {
+                    singularity = false; evolutionRate = 1.000012;
+                    consoleView.classList.remove('singularity-active');
+                }, 5000);
+                return;
+            }
+
+            setTimeout(() => {
+                let reply = 'Intent parsed. Ask specific telemetry or architecture queries.';
+                if (lower.includes('status')) reply = 'All sub-systems operational. CSP locked, telemetry nominal.';
+                else if (lower.includes('who')) reply = 'I am the Negarandeh Exocortex interface.';
+                appendConsoleLog('eval', `[ASI_CORE] ${reply}`, 'eval');
+            }, 350);
+        }
+
+        omniInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') processCommand(omniInput.value); });
+        document.getElementById('send-cmd-btn').addEventListener('click', () => processCommand(omniInput.value));
+        document.querySelectorAll('.chip-btn').forEach(c => c.addEventListener('click', (e) => processCommand(e.target.dataset.cmd)));
+
+        // --- TRANSITIONS & LISTENERS ---
+        document.getElementById('access-cortex-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            const terminalText = document.getElementById('mini-terminal-text');
+            terminalText.textContent = "> INITIALIZING CORTEX...";
+            terminalText.style.color = "var(--accent-colour)";
+            setTimeout(() => {
+                gatewayView.classList.add('is-hidden');
+                consoleView.classList.remove('is-hidden');
+                bootConsole();
+                logEvent(analytics, 'cortex_access');
+            }, 500);
         });
 
-        // ---------------------------------------------------------
-        // ANALYTICS BRIDGE
-        // ---------------------------------------------------------
-        window.logTerminalCommand = function(commandText) {
-            logEvent(analytics, 'terminal_input', {
-                command: commandText
-            });
-        };
+        document.getElementById('return-gateway-btn').addEventListener('click', () => {
+            activeView = 'gateway';
+            consoleView.classList.add('is-hidden');
+            gatewayView.classList.remove('is-hidden');
+        });
 
-        // ---------------------------------------------------------
-        // LIVE VISITOR TELEMETRY
-        // ---------------------------------------------------------
-        const countElGateway = document.getElementById('gateway-visitors');
-        const countElConsole = document.getElementById('console-visitors');
+        window.addEventListener('mousemove', e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; }, { passive: true });
+        window.addEventListener('resize', () => { buildGateway(); if(consoleBooted) { neuralCanvas.width = window.innerWidth; neuralCanvas.height = window.innerHeight; }}, { passive: true });
 
+        // --- TELEMETRY ENGINE ---
         async function logVisitorTelemetry() {
+            const countElGateway = document.getElementById('gateway-visitors');
+            const countElConsole = document.getElementById('console-visitors');
             let geo = { city: "Unknown", country: "Unknown", ip: "Hidden" };
             try {
                 const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
                 if (res.ok) geo = await res.json();
             } catch (error) {}
-
-            const telemetryData = {
-                timestamp: new Date().toISOString(),
-                localTime: new Date().toString(),
-                userAgent: navigator.userAgent,
-                language: navigator.language,
-                ipAddress: geo.ip,
-                city: geo.city,
-                country: geo.country,
-                platform: navigator.platform
-            };
 
             const connectedRef = ref(db, '.info/connected');
             const visitorsRef = ref(db, 'active_visitors');
@@ -1402,26 +1065,26 @@
                     const mySessionRef = push(visitorsRef);
                     onDisconnect(mySessionRef).remove();
                     set(mySessionRef, true);
-                    set(push(logsRef), telemetryData);
+                    set(push(logsRef), {
+                        timestamp: new Date().toISOString(), userAgent: navigator.userAgent,
+                        ipAddress: geo.ip, city: geo.city, country: geo.country
+                    });
                 }
             });
 
             onValue(visitorsRef, (snap) => {
                 const count = snap.size;
-                if (countElGateway) {
-                    countElGateway.textContent = count;
-                    countElGateway.style.color = 'var(--accent-colour)';
-                    setTimeout(() => countElGateway.style.color = 'var(--text-colour)', 800);
-                }
-                if (countElConsole) {
-                    countElConsole.textContent = count;
-                    countElConsole.style.color = '#ffffff';
-                    setTimeout(() => countElConsole.style.color = 'var(--core)', 800);
-                }
+                if (countElGateway) countElGateway.textContent = count;
+                if (countElConsole) countElConsole.textContent = count;
             });
         }
 
+        // --- BOOT SEQUENCE ---
+        applyTheme('auto');
+        buildGateway();
+        document.getElementById('mini-terminal-text').textContent = "> SYSTEM INTEGRITY VERIFIED.";
         logVisitorTelemetry();
+        requestAnimationFrame(drawGateway);
     </script>
 </body>
 </html>
