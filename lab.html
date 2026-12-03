@@ -1005,6 +1005,30 @@
             ]
         },
         {
+            id: 'math-riemann',
+            domain: '04_Mathematics',
+            domainLabel: 'Mathematics',
+            name: 'Riemann Zeta & Critical Line',
+            tag: 'Zeros on \u211c(s) = 1/2',
+            solverBadge: 'SOLVER: EULER-MACLAURIN SUMMATION',
+            summary: 'Evaluates the Riemann Zeta function \u03b6(s) along the critical line s = 1/2 + it using an Euler-Maclaurin approximation. Non-trivial zeros occur where both real and imaginary components cross zero simultaneously.',
+            latex: '\\zeta(s) = \\sum_{n=1}^{N} \\frac{1}{n^s} + \\frac{N^{1-s}}{s-1} + \\frac{1}{2}N^{-s}, \\quad \\Re(s) = \\frac{1}{2}',
+            vars: [
+                ['t', 'Imaginary component traversing the critical line'],
+                ['Re(\u03b6), Im(\u03b6)', 'Real and imaginary outputs of the Zeta function'],
+                ['| \u03b6 |', 'Absolute magnitude of the complex result']
+            ],
+            legend: [
+                { label: 'Real Part Re(\u03b6)', colour: '#38bdf8' },
+                { label: 'Imaginary Part Im(\u03b6)', colour: '#fbbf24' },
+                { label: 'Zero Line (| \u03b6 | = 0)', colour: '#94a3b8' }
+            ],
+            sliders: [
+                { key: 'zetaTMin', label: 'Start Region (t)', min: 0, max: 80, step: 1, val: 0, unit: '' },
+                { key: 'zetaTMax', label: 'End Region (t)', min: 10, max: 100, step: 1, val: 35, unit: '' }
+            ]
+        },
+        {
             id: 'ir-2026-nn',
             domain: '06_Informational_Relativity',
             domainLabel: 'Informational Relativity (IR-2026-NN)',
@@ -1059,6 +1083,8 @@
             rho: 28.0, sigma: 10.0, betaNum: 1.0,
             // Shannon
             prob: 0.50, bw: 25, snr: 15,
+            // Riemann Zeta
+            zetaTMin: 0, zetaTMax: 35,
             // IR-2026-NN
             rhoInfo: 2.2, alphaCurv: 0.65, mi: 3.5
         },
@@ -1561,6 +1587,12 @@
             addWsRow('H(p)', 'Entropy', hVal.toFixed(4) + ' bits');
             addWsRow('C_chan', 'Capacity', cap.toFixed(2) + ' Mbit/s');
             addWsRow('SNR_dB', 'Decibel SNR', (10 * Math.log10(p.snr)).toFixed(1) + ' dB');
+        } else if (id === 'math-riemann') {
+            addWsRow('\u211c(s)', 'Real coordinate', '0.5000');
+            addWsRow('t_start', 'Min imaginary bound', p.zetaTMin.toFixed(1));
+            addWsRow('t_end', 'Max imaginary bound', p.zetaTMax.toFixed(1));
+            addWsRow('t_zero_1', '1st Known Zero', '14.1347');
+            addWsRow('t_zero_2', '2nd Known Zero', '21.0220');
         } else if (id === 'ir-2026-nn') {
             var cSq = 9.0;
             var infoEnergy = p.mi * cSq;
@@ -1899,6 +1931,68 @@
             ctx.arc(toPxX(curP), toPxY(curH), 6, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
+        } else if (id === 'math-riemann') {
+            plotBounds.xMin = p.zetaTMin;
+            plotBounds.xMax = Math.max(p.zetaTMin + 5, p.zetaTMax);
+            plotBounds.yMin = -2.5;
+            plotBounds.yMax = 3.5;
+
+            drawAxesAndGrid('Imaginary Component t', '\u03b6(1/2 + it)');
+
+            // Draw the absolute zero line
+            ctx.save();
+            ctx.strokeStyle = state.isDark ? 'rgba(148, 163, 184, 0.4)' : 'rgba(100, 116, 139, 0.4)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(toPxX(plotBounds.xMin), toPxY(0));
+            ctx.lineTo(toPxX(plotBounds.xMax), toPxY(0));
+            ctx.stroke();
+            ctx.restore();
+
+            var rePts = [];
+            var imPts = [];
+            var steps = plotW; // High resolution based on canvas width
+            var N = 400;       // Euler-Maclaurin iterations (optimised for JS speed)
+
+            for (var i = 0; i <= steps; i++) {
+                var t = plotBounds.xMin + (i / steps) * (plotBounds.xMax - plotBounds.xMin);
+                
+                // --- EULER-MACLAURIN SUMMATION ALGORITHM ---
+                var re = 0, im = 0;
+                
+                // 1. Primary Summation
+                for (var n = 1; n <= N; n++) {
+                    var denom = Math.sqrt(n);
+                    var arg = -t * Math.log(n);
+                    re += Math.cos(arg) / denom;
+                    im += Math.sin(arg) / denom;
+                }
+                
+                // 2. Integral Correction Term: N^(1-s) / (s-1)
+                var sqN = Math.sqrt(N);
+                var argN = -t * Math.log(N);
+                var termRe = sqN * Math.cos(argN);
+                var termIm = sqN * Math.sin(argN);
+                
+                var divRe = -0.5, divIm = t;
+                var divMag = 0.25 + t * t;
+                
+                var intRe = (termRe * divRe + termIm * divIm) / divMag;
+                var intIm = (termIm * divRe - termRe * divIm) / divMag;
+                
+                re += intRe;
+                im += intIm;
+                
+                // 3. Half Correction Term: 0.5 * N^(-s)
+                re += (0.5 * Math.cos(argN)) / sqN;
+                im += (0.5 * Math.sin(argN)) / sqN;
+                
+                rePts.push({ x: t, y: re });
+                imPts.push({ x: t, y: im });
+            }
+
+            drawSeries(rePts, function (pt) { return pt.x; }, function (pt) { return pt.y; }, cCyan, 2.0);
+            drawSeries(imPts, function (pt) { return pt.x; }, function (pt) { return pt.y; }, cAmber, 1.8);
         } else if (id === 'ir-2026-nn') {
             plotBounds.xMin = 0;
             plotBounds.xMax = 10;
