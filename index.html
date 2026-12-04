@@ -761,6 +761,38 @@
                 if (currentThemeMode === 'auto') applyTheme('auto');
             });
         }
+        
+        // --- RANDOM QUOTES INJECTION ---
+        const QUOTES = [
+            { text: "“Simplicity is prerequisite for reliability.”", author: "Edsger W. Dijkstra", hash: "sha256:9f84c2a10e77b31d" },
+            { text: "“The only truly secure system is one that is powered off, cast in a block of concrete and sealed in a lead-lined room.”", author: "Gene Spafford", hash: "sha256:a1b2c3d4e5f6g7h8" },
+            { text: "“Complexity is the worst enemy of security.”", author: "Bruce Schneier", hash: "sha256:c0mP13x1ty3n3my" },
+            { text: "“Information is a resolution of uncertainty.”", author: "Claude Shannon", hash: "sha256:7rU5t8u7V3r1fy00" }
+        ];
+
+        function injectGatewayQuote() {
+            const footer = document.createElement('footer');
+            footer.className = 'live-quote-layer';
+            footer.setAttribute('aria-label', 'Philosophical quote of the visit');
+
+            const q = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+
+            const pQuote = document.createElement('p');
+            pQuote.className = 'live-quote-text';
+            pQuote.textContent = q.text;
+
+            const pMeta = document.createElement('p');
+            pMeta.className = 'live-quote-meta';
+            pMeta.textContent = `// ${q.author} | ${q.hash}`;
+
+            footer.appendChild(pQuote);
+            footer.appendChild(pMeta);
+            document.getElementById('gateway-view').appendChild(footer);
+
+            window.requestAnimationFrame(() => {
+                footer.classList.add('is-visible');
+            });
+        }
 
         // --- GATEWAY GRAPHICS (ADVANCED 3D ATOMIC ENGINE) ---
         const gwCanvas = document.getElementById('live-background');
@@ -862,9 +894,9 @@
                 }
             }
 
-            // Draw Atomic Graphic (Background Layer)
+            // Draw Atomic Graphic (Background Layer - shifted to bottom core)
             const cx = gwWidth / 2;
-            const cy = gwHeight / 2;
+            const cy = gwHeight * 0.85; 
             
             electrons.forEach(e => {
                 if (!reducedMotion.matches) e.angle += e.speed;
@@ -1132,6 +1164,7 @@
         // --- BOOT SEQUENCE ---
         applyTheme('auto');
         buildGateway();
+        injectGatewayQuote();
         document.getElementById('mini-terminal-text').textContent = "> SYSTEM INTEGRITY VERIFIED.";
         logVisitorTelemetry();
         requestAnimationFrame(drawGateway);
