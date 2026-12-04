@@ -762,11 +762,11 @@
             });
         }
 
-        // --- GATEWAY GRAPHICS ---
+        // --- GATEWAY GRAPHICS (ADVANCED 3D ATOMIC ENGINE) ---
         const gwCanvas = document.getElementById('live-background');
         const gwCtx = gwCanvas.getContext('2d');
         let gwWidth = 0, gwHeight = 0, gwDpr = 1;
-        let particles = [], shellLines = [], hexDumpRows = [];
+        let electrons = [], nucleus = [], shellLines = [], hexDumpRows = [];
         let activeLine = null, activeCharIndex = 0;
         let lastTypeTime = 0, nextLineDelay = 0, lastHexTick = 0;
         let maxLines = 24, lineHeight = 17, fontSize = 11;
@@ -811,11 +811,21 @@
             lineHeight = gwWidth < 640 ? 14 : 17;
             maxLines = Math.max(10, Math.floor((gwHeight - 95) / lineHeight));
 
-            const count = Math.min(Math.floor((gwWidth * gwHeight) / 16000), 110);
-            particles = Array.from({length: count}, () => ({
-                x: Math.random() * gwWidth, y: Math.random() * gwHeight,
-                vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
-                r: Math.random() * 2 + 1
+            // Setup 3D Atomic Elements
+            const baseR = Math.min(gwWidth, gwHeight) * 0.38;
+            electrons = [
+                { rx: baseR,       ry: baseR * 0.28, rot: 0,              angle: 0, speed: 0.015 },
+                { rx: baseR * 0.9, ry: baseR * 0.25, rot: Math.PI / 3,    angle: 2, speed: 0.018 },
+                { rx: baseR * 1.1, ry: baseR * 0.35, rot: -Math.PI / 3,   angle: 4, speed: 0.012 },
+                { rx: baseR * 0.7, ry: baseR * 0.22, rot: Math.PI / 1.5,  angle: 1, speed: 0.022 }
+            ];
+
+            nucleus = Array.from({length: 18}, () => ({
+                ox: (Math.random() - 0.5) * 24,
+                oy: (Math.random() - 0.5) * 24,
+                r: Math.random() * 3 + 2.5,
+                phase: Math.random() * Math.PI * 2,
+                speed: 0.02 + Math.random() * 0.04
             }));
 
             if (shellLines.length === 0) {
@@ -829,6 +839,7 @@
             if (activeView !== 'gateway') return;
             gwCtx.clearRect(0, 0, gwWidth, gwHeight);
 
+            // Shell & Hex animation
             if (!reducedMotion.matches) {
                 if (now - lastHexTick > 280) {
                     hexDumpRows.push(generateHexRow());
@@ -851,6 +862,47 @@
                 }
             }
 
+            // Draw Atomic Graphic (Background Layer)
+            const cx = gwWidth / 2;
+            const cy = gwHeight / 2;
+            
+            electrons.forEach(e => {
+                if (!reducedMotion.matches) e.angle += e.speed;
+                gwCtx.save();
+                gwCtx.translate(cx, cy);
+                gwCtx.rotate(e.rot);
+                
+                // Orbital Path
+                gwCtx.beginPath();
+                gwCtx.ellipse(0, 0, e.rx, e.ry, 0, 0, Math.PI * 2);
+                gwCtx.strokeStyle = `rgba(${COLOUR}, ${isDarkActive ? 0.15 : 0.25})`;
+                gwCtx.lineWidth = 1;
+                gwCtx.stroke();
+                
+                // Electron Entity
+                const ex = Math.cos(e.angle) * e.rx;
+                const ey = Math.sin(e.angle) * e.ry;
+                gwCtx.beginPath();
+                gwCtx.arc(ex, ey, 3.5, 0, Math.PI * 2);
+                gwCtx.fillStyle = `rgb(${COLOUR})`;
+                gwCtx.shadowBlur = 10;
+                gwCtx.shadowColor = `rgb(${COLOUR})`;
+                gwCtx.fill();
+                gwCtx.restore();
+            });
+
+            // Nucleus Cluster
+            nucleus.forEach(n => {
+                if (!reducedMotion.matches) n.phase += n.speed;
+                const nx = cx + n.ox + Math.sin(n.phase) * 4;
+                const ny = cy + n.oy + Math.cos(n.phase) * 4;
+                gwCtx.beginPath();
+                gwCtx.arc(nx, ny, n.r, 0, Math.PI * 2);
+                gwCtx.fillStyle = `rgba(${COLOUR}, ${isDarkActive ? 0.6 : 0.8})`;
+                gwCtx.fill();
+            });
+
+            // Draw Terminal Overlays (Foreground Text)
             gwCtx.save();
             gwCtx.font = fontSize + 'px var(--font-mono)';
             gwCtx.textBaseline = 'top';
@@ -876,25 +928,6 @@
             }
             gwCtx.restore();
 
-            particles.forEach((p, pIdx) => {
-                if (!reducedMotion.matches) {
-                    p.x += p.vx; p.y += p.vy;
-                    if (p.x < 0 || p.x > gwWidth) p.vx = -p.vx;
-                    if (p.y < 0 || p.y > gwHeight) p.vy = -p.vy;
-                }
-                gwCtx.fillStyle = `rgb(${COLOUR})`;
-                gwCtx.beginPath(); gwCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); gwCtx.fill();
-
-                for (let qIdx = pIdx + 1; qIdx < particles.length; qIdx++) {
-                    const q = particles[qIdx];
-                    const d = Math.hypot(p.x - q.x, p.y - q.y);
-                    if (d < 120) {
-                        gwCtx.strokeStyle = `rgba(${COLOUR},${(1 - d / 120) * 0.6})`;
-                        gwCtx.lineWidth = 0.5;
-                        gwCtx.beginPath(); gwCtx.moveTo(p.x, p.y); gwCtx.lineTo(q.x, q.y); gwCtx.stroke();
-                    }
-                }
-            });
             window.requestAnimationFrame(drawGateway);
         }
 
@@ -1046,15 +1079,28 @@
         window.addEventListener('mousemove', e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; }, { passive: true });
         window.addEventListener('resize', () => { buildGateway(); if(consoleBooted) { neuralCanvas.width = window.innerWidth; neuralCanvas.height = window.innerHeight; }}, { passive: true });
 
-        // --- TELEMETRY ENGINE ---
+        // --- TELEMETRY ENGINE (HARDENED) ---
         async function logVisitorTelemetry() {
             const countElGateway = document.getElementById('gateway-visitors');
             const countElConsole = document.getElementById('console-visitors');
+            
+            // 1. Strict defaults to satisfy Firebase Rules
             let geo = { city: "Unknown", country: "Unknown", ip: "Hidden" };
             try {
                 const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
-                if (res.ok) geo = await res.json();
-            } catch (error) {}
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.ip) geo.ip = data.ip;
+                    if (data.city) geo.city = data.city;
+                    if (data.country) geo.country = data.country;
+                }
+            } catch (error) {
+                console.warn("GeoJS fetch blocked, using defaults.");
+            }
+
+            // 2. Truncate user agent to pass the < 300 character rule
+            let safeAgent = navigator.userAgent || "Unknown";
+            if (safeAgent.length > 290) safeAgent = safeAgent.substring(0, 290) + "...";
 
             const connectedRef = ref(db, '.info/connected');
             const visitorsRef = ref(db, 'active_visitors');
@@ -1064,16 +1110,20 @@
                 if (snap.val() === true) {
                     const mySessionRef = push(visitorsRef);
                     onDisconnect(mySessionRef).remove();
-                    set(mySessionRef, true);
+                    set(mySessionRef, true).catch(e => console.error("Active visitors write blocked:", e));
+                    
                     set(push(logsRef), {
-                        timestamp: new Date().toISOString(), userAgent: navigator.userAgent,
-                        ipAddress: geo.ip, city: geo.city, country: geo.country
-                    });
+                        timestamp: new Date().toISOString(), 
+                        userAgent: safeAgent,
+                        ipAddress: geo.ip, 
+                        city: geo.city, 
+                        country: geo.country
+                    }).catch(e => console.error("Logs write blocked by Firebase rules:", e));
                 }
             });
 
             onValue(visitorsRef, (snap) => {
-                const count = snap.size;
+                const count = snap.size || 0;
                 if (countElGateway) countElGateway.textContent = count;
                 if (countElConsole) countElConsole.textContent = count;
             });
