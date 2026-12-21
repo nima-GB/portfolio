@@ -1,0 +1,733 @@
+/* =========================================================
+   1. ADAPTIVE THEME TOKENS & RESET
+   ========================================================= */
+:root {
+    --bg-app: #eef2f6;
+    --bg-panel: #ffffff;
+    --bg-pane-alt: #f8fafc;
+    --bg-canvas: #f1f5f9;
+    --border-line: #cbd5e1;
+    --border-focus: #0284c7;
+
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+
+    --accent-primary: #0284c7;
+    --accent-primary-soft: rgba(2, 132, 199, 0.12);
+    --accent-secondary: #0d9488;
+    --accent-amber: #d97706;
+    --accent-crimson: #dc2626;
+    --accent-violet: #7c3aed;
+
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+}
+
+html[data-theme="dark"] {
+    --bg-app: #070b12;
+    --bg-panel: #0d131f;
+    --bg-pane-alt: #111927;
+    --bg-canvas: #090e17;
+    --border-line: #1e293b;
+    --border-focus: #38bdf8;
+
+    --text-primary: #e2e8f0;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    --accent-primary: #38bdf8;
+    --accent-primary-soft: rgba(56, 189, 248, 0.14);
+    --accent-secondary: #2dd4bf;
+    --accent-amber: #fbbf24;
+    --accent-crimson: #fb7185;
+    --accent-violet: #a78bfa;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    height: 100%;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* =========================================================
+   2. TOP MATLAB-STYLE TOOLBAR & RESPONSIVE NAV
+   ========================================================= */
+.workbench-app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.top-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-line);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+}
+
+.toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-line);
+    background: var(--bg-pane-alt);
+    color: var(--text-primary);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.back-link:hover,
+.back-link:focus-visible {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    outline: none;
+}
+
+.brand-title {
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--text-primary);
+}
+
+.brand-title span {
+    color: var(--accent-primary);
+}
+
+.solver-tag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 4px;
+    background: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    border: 1px solid var(--border-line);
+}
+
+.toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.theme-group {
+    display: inline-flex;
+    background: var(--bg-pane-alt);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    gap: 2px;
+}
+
+.theme-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.32rem 0.62rem;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.theme-btn:hover {
+    color: var(--text-primary);
+}
+
+.theme-btn[aria-pressed="true"] {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .theme-btn[aria-pressed="true"] {
+    color: #070b12;
+}
+
+/* Mobile / Tablet Pane Switcher (hidden on wide desktop) */
+.mobile-pane-bar {
+    display: none;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-line);
+    padding: 0.45rem 0.75rem;
+    gap: 0.4rem;
+}
+
+.mobile-pane-btn {
+    flex: 1;
+    appearance: none;
+    border: 1px solid var(--border-line);
+    background: var(--bg-pane-alt);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.48rem 0.5rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.mobile-pane-btn[aria-pressed="true"] {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .mobile-pane-btn[aria-pressed="true"] {
+    color: #070b12;
+}
+
+/* =========================================================
+   3. MULTI-PANE WORKBENCH GRID (LEFT | CENTRE | RIGHT)
+   ========================================================= */
+.workbench-main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1.45fr) 360px;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+    max-width: 1800px;
+    width: 100%;
+    margin: 0 auto;
+    align-items: start;
+}
+
+.workbench-main.tree-collapsed {
+    grid-template-columns: 52px minmax(0, 1.55fr) 360px;
+}
+
+.pane {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.65rem 0.85rem;
+    background: var(--bg-pane-alt);
+    border-bottom: 1px solid var(--border-line);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.pane-header-title {
+    color: var(--accent-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.collapse-btn {
+    appearance: none;
+    border: 1px solid var(--border-line);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.22rem 0.48rem;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.collapse-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+/* =========================================================
+   4. LEFT PANE: DISCIPLINE & MODEL TREE
+   ========================================================= */
+.tree-filter-wrap {
+    padding: 0.6rem 0.7rem;
+    border-bottom: 1px solid var(--border-line);
+}
+
+.tree-filter-input {
+    width: 100%;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-line);
+    background: var(--bg-pane-alt);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    outline: none;
+}
+
+.tree-filter-input:focus {
+    border-color: var(--accent-primary);
+}
+
+.tree-body {
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    max-height: calc(100dvh - 145px);
+    overflow-y: auto;
+}
+
+.workbench-main.tree-collapsed .tree-filter-wrap,
+.workbench-main.tree-collapsed .tree-body,
+.workbench-main.tree-collapsed .pane-header-title {
+    display: none;
+}
+
+.workbench-main.tree-collapsed .pane-header {
+    justify-content: center;
+    padding: 0.65rem 0.25rem;
+}
+
+.domain-group {
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-pane-alt);
+    overflow: hidden;
+}
+
+.domain-toggle {
+    width: 100%;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.52rem 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    text-align: left;
+}
+
+.domain-toggle:hover {
+    background: var(--accent-primary-soft);
+}
+
+.domain-models {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-line);
+    padding: 0.25rem;
+    gap: 0.2rem;
+}
+
+.domain-models.is-closed {
+    display: none;
+}
+
+.model-item-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-align: left;
+    padding: 0.45rem 0.55rem;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.model-item-btn:hover {
+    background: var(--accent-primary-soft);
+    color: var(--text-primary);
+}
+
+.model-item-btn[aria-current="true"] {
+    background: var(--accent-primary-soft);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    font-weight: 700;
+}
+
+.model-sub-tag {
+    font-size: 0.63rem;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+/* =========================================================
+   5. CENTRE PANE: PLOT VIEWPORT, TRANSPORT & PARAMETERS
+   ========================================================= */
+.centre-pane {
+    gap: 0.85rem;
+    padding: 0.85rem;
+}
+
+.model-banner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-line);
+}
+
+.model-banner h2 {
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.model-banner p {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    margin-top: 0.2rem;
+    max-width: 72ch;
+}
+
+.transport-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    background: var(--bg-pane-alt);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+    padding: 0.55rem 0.75rem;
+}
+
+.transport-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.ctrl-btn {
+    appearance: none;
+    border: 1px solid var(--border-line);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.44rem 0.75rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.ctrl-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+.ctrl-btn.is-primary {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .ctrl-btn.is-primary {
+    color: #070b12;
+}
+
+.cursor-readout {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-line);
+    padding: 0.36rem 0.65rem;
+    border-radius: var(--radius-sm);
+    min-width: 195px;
+    text-align: right;
+}
+
+.plot-frame {
+    position: relative;
+    width: 100%;
+    height: 410px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+#scientific-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.plot-legend-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    padding: 0.25rem 0.1rem;
+}
+
+.legend-swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.swatch-line {
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+/* Parameter Sliders Grid */
+.params-box {
+    background: var(--bg-pane-alt);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+    padding: 0.8rem;
+}
+
+.params-heading {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--accent-primary);
+    margin-bottom: 0.65rem;
+}
+
+.sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.85rem;
+}
+
+.slider-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.slider-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+}
+
+.slider-name {
+    color: var(--text-secondary);
+}
+
+.slider-readout {
+    color: var(--accent-primary);
+    font-weight: 700;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent-primary);
+    cursor: pointer;
+    height: 6px;
+}
+
+/* =========================================================
+   6. RIGHT PANE: KATEX EQUATIONS & LIVE WORKSPACE INSPECTOR
+   ========================================================= */
+.right-pane {
+    gap: 0.75rem;
+    padding: 0.75rem;
+}
+
+.sub-card {
+    background: var(--bg-pane-alt);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.sub-card-title {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--accent-primary);
+    border-bottom: 1px solid var(--border-line);
+    padding-bottom: 0.4rem;
+}
+
+.katex-formula-well {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.5rem;
+    text-align: center;
+    overflow-x: auto;
+    font-size: 1.02rem;
+}
+
+.var-legend-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+}
+
+.var-legend-list li strong {
+    color: var(--text-primary);
+}
+
+.workspace-table-wrap {
+    overflow-x: auto;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+}
+
+.workspace-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+}
+
+.workspace-table th,
+.workspace-table td {
+    padding: 0.42rem 0.55rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-line);
+}
+
+.workspace-table th {
+    color: var(--text-muted);
+    font-weight: 700;
+    background: var(--bg-pane-alt);
+}
+
+.workspace-table th.ws-col-right {
+    text-align: right;
+}
+
+.workspace-table tr:last-child td {
+    border-bottom: none;
+}
+
+.ws-name {
+    color: var(--accent-primary);
+    font-weight: 700;
+}
+
+.ws-val {
+    color: var(--text-primary);
+    font-weight: 600;
+    text-align: right;
+}
+
+/* =========================================================
+   7. RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+   ========================================================= */
+@media (max-width: 1120px) {
+    .workbench-main,
+    .workbench-main.tree-collapsed {
+        grid-template-columns: 230px minmax(0, 1fr) 310px;
+        gap: 0.6rem;
+        padding: 0.6rem;
+    }
+}
+
+@media (max-width: 900px) {
+    .mobile-pane-bar {
+        display: flex;
+    }
+
+    .workbench-main,
+    .workbench-main.tree-collapsed {
+        grid-template-columns: 1fr;
+        padding: 0.6rem;
+    }
+
+    .pane {
+        display: none;
+    }
+
+    .pane.is-mobile-active {
+        display: flex;
+    }
+
+    .tree-body {
+        max-height: none;
+    }
+
+    .plot-frame {
+        height: 320px;
+    }
+}
