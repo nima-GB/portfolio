@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en-GB" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cryptographic Matrix Visualiser</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            console: {
+              bg: '#090d16',
+              panel: '#111827',
+              card: '#161f30',
+              border: '#243047',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Precision animations */
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 14px 3px rgba(245, 158, 11, 0.65); }
+    }
+    .pulse-amber {
+      animation: pulseAmber 0.8s ease-in-out infinite;
+    }
+
+    @keyframes pulseCyan {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.35); }
+      50% { box-shadow: 0 0 12px 2px rgba(6, 182, 212, 0.55); }
+    }
+    .pulse-cyan {
+      animation: pulseCyan 0.8s ease-in-out infinite;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.22s ease-out forwards;
+    }
+
+    /* Matrix bracket styling */
+    .matrix-brackets {
+      position: relative;
+      padding: 8px 12px;
+    }
+    .matrix-brackets::before,
+    .matrix-brackets::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      border: 2px solid #475569;
+      pointer-events: none;
+    }
+    .matrix-brackets::before {
+      left: 0;
+      border-right: none;
+      border-radius: 6px 0 0 6px;
+    }
+    .matrix-brackets::after {
+      right: 0;
+      border-left: none;
+      border-radius: 0 6px 6px 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-3 text-sm font-medium text-emerald-300 shadow-2xl backdrop-blur">
+    <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-msg">Copied to clipboard</span>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-4 border-b border-slate-800 pb-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="text-xl font-bold tracking-tight text-white sm:text-2xl">
+            Cryptographic Matrix Visualiser
+          </h1>
+          <span class="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-amber-300">
+            det(M) = 1 | Unimodular
+          </span>
+        </div>
+        <p class="mt-1 text-sm text-slate-400">
+          Real-time simulation of a 4x4 binary unimodular matrix as a modulo-26 Hill cipher and a maximal-length GF(2) keystream engine.
+        </p>
+      </div>
+
+      <!-- Mode Navigation Tabs -->
+      <nav class="flex rounded-xl border border-slate-800 bg-slate-900/90 p-1" aria-label="Simulation modes">
+        <button id="tab-hill" onclick="switchMode('hill')" class="flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-sm">
+          1. Hill Cipher (mod 26)
+        </button>
+        <button id="tab-gf2" onclick="switchMode('gf2')" class="flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none text-slate-400 hover:text-slate-200 border border-transparent">
+          2. GF(2) Keystream
+        </button>
+      </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- MODE 1: HILL CIPHER (MOD 26) SIMULATOR                                -->
+    <!-- ===================================================================== -->
+    <section id="panel-hill" class="space-y-5">
+
+      <!-- Controls Card -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5 shadow-lg">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-end">
+
+          <!-- Message Input -->
+          <div class="lg:col-span-5">
+            <label for="hill-input" class="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span id="hill-input-label">Plaintext Message (A-Z)</span>
+              <span class="font-mono text-[11px] font-normal text-slate-500">Non-letters stripped, padded with X</span>
+            </label>
+            <input id="hill-input" type="text" value="CODE WORLD" placeholder="Enter text..."
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm text-cyan-300 placeholder-slate-600 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500" />
+          </div>
+
+          <!-- Encrypt / Decrypt Toggle -->
+          <div class="lg:col-span-3">
+            <span class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Operation Mode</span>
+            <div class="grid grid-cols-2 rounded-xl border border-slate-700 bg-slate-950 p-1">
+              <button id="hill-btn-enc" onclick="setHillOperation('encrypt')" class="rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                Encrypt (M)
+              </button>
+              <button id="hill-btn-dec" onclick="setHillOperation('decrypt')" class="rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent">
+                Decrypt (M⁻¹)
+              </button>
+            </div>
+          </div>
+
+          <!-- Playback Controls -->
+          <div class="flex flex-wrap items-center gap-2 lg:col-span-4 lg:justify-end">
+            <button id="hill-play-btn" onclick="toggleHillPlay()" class="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400 active:scale-95">
+              <span id="hill-play-icon">▶</span>
+              <span id="hill-play-text">Play</span>
+            </button>
+            <button onclick="stepHill()" class="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-95">
+              Step
+            </button>
+            <button onclick="resetHill()" class="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 active:scale-95">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Row: Speed Slider & Round-Trip Action -->
+        <div class="mt-4 flex flex-col gap-3 border-t border-slate-800/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-3">
+            <label for="hill-speed" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Speed</label>
+            <input id="hill-speed" type="range" min="1" max="10" value="5" class="h-1.5 w-36 cursor-pointer accent-amber-500" />
+            <span id="hill-speed-label" class="font-mono text-xs text-amber-300">650 ms / row</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="hill-roundtrip-btn" onclick="hillRoundTrip()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20">
+              Use ciphertext to decrypt
+            </button>
+            <button onclick="copyHillOutput()" class="rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-700">
+              Copy Output
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Block Pipeline Strip -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">4-Letter Block Pipeline</h2>
+          <span id="hill-progress-badge" class="font-mono text-xs text-slate-400">Block 1 of 3 | Row 0 of 4</span>
+        </div>
+        <div id="hill-blocks-strip" class="flex flex-wrap gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Live Matrix Multiplication Stage -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-6">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Live Matrix Multiplication Stage (<span id="hill-stage-formula" class="font-mono text-amber-300">C = M · P mod 26</span>)
+          </h2>
+          <div class="flex items-center gap-4 text-xs">
+            <span class="flex items-center gap-1.5 text-cyan-300"><span class="h-2.5 w-2.5 rounded-sm bg-cyan-400"></span> Input Vector</span>
+            <span class="flex items-center gap-1.5 text-amber-300"><span class="h-2.5 w-2.5 rounded-sm bg-amber-400"></span> Active Row / Terms</span>
+            <span class="flex items-center gap-1.5 text-emerald-300"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-400"></span> Output Vector</span>
+          </div>
+        </div>
+
+        <!-- Visual Equation Grid -->
+        <div class="flex flex-col items-center justify-center gap-5 overflow-x-auto py-2 lg:flex-row lg:gap-7">
+
+          <!-- 4x4 Matrix -->
+          <div class="flex flex-col items-center">
+            <span id="hill-matrix-title" class="mb-2 font-mono text-xs font-semibold text-amber-300">Key Matrix M</span>
+            <div class="matrix-brackets">
+              <div id="hill-matrix-grid" class="grid grid-cols-4 gap-1.5 sm:gap-2">
+                <!-- 16 cells populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <div class="font-mono text-2xl font-bold text-slate-500">×</div>
+
+          <!-- Input Column Vector -->
+          <div class="flex flex-col items-center">
+            <span id="hill-invec-title" class="mb-2 font-mono text-xs font-semibold text-cyan-300">Input P</span>
+            <div class="matrix-brackets">
+              <div id="hill-invec-grid" class="grid grid-cols-1 gap-1.5 sm:gap-2">
+                <!-- 4 cells populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <div class="font-mono text-xl font-bold text-slate-500">mod 26 =</div>
+
+          <!-- Output Column Vector -->
+          <div class="flex flex-col items-center">
+            <span id="hill-outvec-title" class="mb-2 font-mono text-xs font-semibold text-emerald-300">Output C</span>
+            <div class="matrix-brackets">
+              <div id="hill-outvec-grid" class="grid grid-cols-1 gap-1.5 sm:gap-2">
+                <!-- 4 cells populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Step-by-Step Equation Bar -->
+        <div class="mt-6 rounded-xl border border-slate-800 bg-slate-950/90 p-4">
+          <div class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Active Row Calculation</div>
+          <div id="hill-equation-display" class="font-mono text-sm sm:text-base text-slate-200 break-words">
+            Press Play or Step to begin matrix multiplication.
+          </div>
+        </div>
+      </div>
+
+      <!-- Final Output Assembly -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+        <div class="mb-2 flex items-center justify-between">
+          <h2 id="hill-output-heading" class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Assembled Ciphertext</h2>
+          <span id="hill-output-count" class="font-mono text-xs text-slate-400">0 / 12 characters</span>
+        </div>
+        <div id="hill-output-display" class="min-h-[3.25rem] rounded-xl border border-emerald-500/20 bg-slate-950 px-4 py-3 font-mono text-lg tracking-widest text-emerald-300 break-all">
+          <span class="text-slate-600">Waiting for computation...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODE 2: GF(2) KEYSTREAM CIPHER SIMULATOR                              -->
+    <!-- ===================================================================== -->
+    <section id="panel-gf2" class="hidden space-y-5">
+
+      <!-- Controls Card -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5 shadow-lg">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-end">
+
+          <!-- Input -->
+          <div class="lg:col-span-4">
+            <label for="gf2-input" class="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span id="gf2-input-label">UTF-8 Plaintext Input</span>
+              <span id="gf2-input-hint" class="font-mono text-[11px] font-normal text-slate-500">Any UTF-8 characters</span>
+            </label>
+            <input id="gf2-input" type="text" value="Hi 2127!" placeholder="Enter text or hex..."
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm text-cyan-300 placeholder-slate-600 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500" />
+            <p id="gf2-error" class="mt-1 hidden text-xs text-rose-400"></p>
+          </div>
+
+          <!-- Operation Toggle -->
+          <div class="lg:col-span-3">
+            <span class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Operation Mode</span>
+            <div class="grid grid-cols-2 rounded-xl border border-slate-700 bg-slate-950 p-1">
+              <button id="gf2-btn-enc" onclick="setGf2Operation('encrypt')" class="rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                Encrypt (UTF-8→Hex)
+              </button>
+              <button id="gf2-btn-dec" onclick="setGf2Operation('decrypt')" class="rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent">
+                Decrypt (Hex→UTF-8)
+              </button>
+            </div>
+          </div>
+
+          <!-- 4-bit Seed Selector -->
+          <div class="lg:col-span-2">
+            <label for="gf2-seed" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">4-Bit Seed (1-15)</label>
+            <select id="gf2-seed" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-amber-300 focus:border-amber-500 focus:outline-none">
+              <!-- Populated 1..15 in JS -->
+            </select>
+          </div>
+
+          <!-- Playback Controls -->
+          <div class="flex flex-wrap items-center gap-2 lg:col-span-3 lg:justify-end">
+            <button id="gf2-play-btn" onclick="toggleGf2Play()" class="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400 active:scale-95">
+              <span id="gf2-play-icon">▶</span>
+              <span id="gf2-play-text">Play</span>
+            </button>
+            <button onclick="stepGf2Bit()" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-95">
+              Step Bit
+            </button>
+            <button onclick="stepGf2Byte()" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-95">
+              Step Byte
+            </button>
+            <button onclick="resetGf2()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 active:scale-95">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Row: Speed Slider & Round-Trip -->
+        <div class="mt-4 flex flex-col gap-3 border-t border-slate-800/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-3">
+            <label for="gf2-speed" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Speed</label>
+            <input id="gf2-speed" type="range" min="1" max="10" value="6" class="h-1.5 w-36 cursor-pointer accent-amber-500" />
+            <span id="gf2-speed-label" class="font-mono text-xs text-amber-300">350 ms / bit</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="gf2-roundtrip-btn" onclick="gf2RoundTrip()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20">
+              Feed hex into decrypt
+            </button>
+            <button onclick="copyGf2Output()" class="rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-700">
+              Copy Output
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Visualisation Grid: Orbit Ring + Matrix Engine & XOR Gate -->
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+
+        <!-- Left: Live 15-State Orbit Ring (SVG) -->
+        <div class="flex flex-col rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5 lg:col-span-5">
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">15-State Maximal Orbit Ring</h2>
+            <span class="font-mono text-[11px] text-amber-300">x⁴ + x³ + 1 (Primitive)</span>
+          </div>
+          <p class="mb-3 text-xs text-slate-400">
+            Every non-zero 4-bit state cycles through all 15 values before repeating.
+          </p>
+          <div class="flex flex-1 items-center justify-center">
+            <svg id="gf2-orbit-svg" viewBox="0 0 380 380" class="w-full max-w-[360px] select-none">
+              <!-- Populated dynamically via JS -->
+            </svg>
+          </div>
+        </div>
+
+        <!-- Right: Matrix State Engine + Live XOR Pipeline -->
+        <div class="flex flex-col gap-5 lg:col-span-7">
+
+          <!-- Live Matrix State Engine -->
+          <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Matrix State Engine (<span class="font-mono text-amber-300">v<sub>k+1</sub> = M · v<sub>k</sub> mod 2</span>)
+              </h2>
+              <span class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300">
+                Keystream Tap: state[0]
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-4 py-1 sm:gap-5">
+              <!-- Binary Matrix M -->
+              <div class="flex flex-col items-center">
+                <span class="mb-1.5 font-mono text-[11px] text-slate-400">M (mod 2)</span>
+                <div class="matrix-brackets">
+                  <div id="gf2-matrix-grid" class="grid grid-cols-4 gap-1">
+                    <!-- 16 static binary cells -->
+                  </div>
+                </div>
+              </div>
+
+              <div class="font-mono text-lg font-bold text-slate-500">×</div>
+
+              <!-- Current State Vector v_k -->
+              <div class="flex flex-col items-center">
+                <span class="mb-1.5 font-mono text-[11px] text-amber-300">State v<sub>k</sub></span>
+                <div class="matrix-brackets">
+                  <div id="gf2-curr-state" class="grid grid-cols-1 gap-1">
+                    <!-- 4 bits -->
+                  </div>
+                </div>
+              </div>
+
+              <div class="font-mono text-lg font-bold text-slate-500">=</div>
+
+              <!-- Next State Vector v_{k+1} -->
+              <div class="flex flex-col items-center">
+                <span class="mb-1.5 font-mono text-[11px] text-slate-300">Next v<sub>k+1</sub></span>
+                <div class="matrix-brackets">
+                  <div id="gf2-next-state" class="grid grid-cols-1 gap-1">
+                    <!-- 4 bits -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Bitwise XOR Pipeline -->
+          <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Bitwise XOR Pipeline</h2>
+              <span id="gf2-byte-status" class="font-mono text-xs text-slate-400">Byte 1 of 8 | Bit 0 of 7</span>
+            </div>
+
+            <!-- Current Byte Breakdown -->
+            <div class="mb-4 rounded-xl border border-slate-800 bg-slate-950 p-3">
+              <div class="mb-2 flex items-center justify-between text-xs">
+                <span class="text-slate-400">Active Input Byte:</span>
+                <span id="gf2-active-char" class="font-mono font-semibold text-cyan-300">'H' (0x48)</span>
+              </div>
+              <div id="gf2-byte-bits" class="grid grid-cols-8 gap-1.5">
+                <!-- 8 bit boxes -->
+              </div>
+            </div>
+
+            <!-- Animated XOR Gate Visual -->
+            <div class="grid grid-cols-3 items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-center">
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">Input Bit</span>
+                <div id="gf2-xor-in" class="mt-1 flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 font-mono text-xl font-bold text-cyan-300">
+                  -
+                </div>
+              </div>
+
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-400">⊕ Keystream</span>
+                <div class="mt-1 flex items-center gap-2">
+                  <span class="font-mono text-lg font-bold text-slate-500">⊕</span>
+                  <div id="gf2-xor-key" class="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/15 font-mono text-xl font-bold text-amber-300">
+                    -
+                  </div>
+                  <span class="font-mono text-lg font-bold text-slate-500">=</span>
+                </div>
+              </div>
+
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">Output Bit</span>
+                <div id="gf2-xor-out" class="mt-1 flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 font-mono text-xl font-bold text-emerald-300">
+                  -
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Scrolling 3-Row Bit Tape -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Scrolling 3-Row Bit Tape</h2>
+          <span id="gf2-tape-count" class="font-mono text-xs text-slate-400">0 bits processed</span>
+        </div>
+
+        <div id="gf2-tape-scroll" class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3">
+          <div class="min-w-max space-y-1.5 font-mono text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-20 shrink-0 text-[11px] font-semibold text-cyan-400">INPUT</span>
+              <div id="gf2-tape-in" class="flex gap-1"></div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 shrink-0 text-[11px] font-semibold text-amber-400">KEYSTREAM</span>
+              <div id="gf2-tape-key" class="flex gap-1"></div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 shrink-0 text-[11px] font-semibold text-emerald-400">OUTPUT</span>
+              <div id="gf2-tape-out" class="flex gap-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Output Assembly -->
+      <div class="rounded-2xl border border-slate-800 bg-console-panel p-4 sm:p-5">
+        <div class="mb-2 flex items-center justify-between">
+          <h2 id="gf2-output-heading" class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Live Hex Ciphertext Output</h2>
+          <span id="gf2-output-bytes-count" class="font-mono text-xs text-slate-400">0 / 8 bytes</span>
+        </div>
+        <div id="gf2-output-display" class="min-h-[3.25rem] rounded-xl border border-emerald-500/20 bg-slate-950 px-4 py-3 font-mono text-base sm:text-lg tracking-wider text-emerald-300 break-all">
+          <span class="text-slate-600">Waiting for bit stream...</span>
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // CORE CRYPTOGRAPHIC CONSTANTS & PURE MATH FUNCTIONS
+    // =========================================================================
+
+    const MATRIX_M = [
+      [1, 0, 0, 1],
+      [0, 0, 1, 0],
+      [1, 1, 0, 0],
+      [1, 0, 1, 0],
+    ];
+
+    const MATRIX_INV_MOD26 = [
+      [0, 25, 0, 1],
+      [0, 1, 1, 25],
+      [0, 1, 0, 0],
+      [1, 1, 0, 25],
+    ];
+
+    // Exact 15-state maximal cycle order starting from 1000 (8)
+    const ORBIT_CYCLE = [
+      0b1000, 0b1011, 0b0110, 0b0111, 0b1111,
+      0b0100, 0b0010, 0b0101, 0b1010, 0b1110,
+      0b1100, 0b1001, 0b0011, 0b1101, 0b0001
+    ];
+
+    function matVecMul(matrix, vec, mod) {
+      return matrix.map(row => {
+        let sum = 0;
+        for (let i = 0; i < vec.length; i++) {
+          sum += row[i] * vec[i];
+        }
+        return ((sum % mod) + mod) % mod;
+      });
+    }
+
+    function intToBits4(n) {
+      return [(n >> 3) & 1, (n >> 2) & 1, (n >> 1) & 1, n & 1];
+    }
+
+    function bits4ToInt(bits) {
+      return (bits[0] << 3) | (bits[1] << 2) | (bits[2] << 1) | bits[3];
+    }
+
+    function toBin4(n) {
+      return n.toString(2).padStart(4, '0');
+    }
+
+    function toBin8(n) {
+      return n.toString(2).padStart(8, '0');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2200);
+    }
+
+    function copyTextToClipboard(text, label) {
+      if (!text) {
+        showToast('Nothing to copy yet');
+        return;
+      }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(label || 'Copied to clipboard');
+      } catch (err) {
+        showToast('Copy failed');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // TAB NAVIGATION
+    // =========================================================================
+    let activeMode = 'hill';
+
+    function switchMode(mode) {
+      activeMode = mode;
+      // Pause both timers cleanly when switching
+      stopHillTimer();
+      stopGf2Timer();
+
+      const tabHill = document.getElementById('tab-hill');
+      const tabGf2 = document.getElementById('tab-gf2');
+      const panelHill = document.getElementById('panel-hill');
+      const panelGf2 = document.getElementById('panel-gf2');
+
+      if (mode === 'hill') {
+        tabHill.className = 'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-sm';
+        tabGf2.className = 'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none text-slate-400 hover:text-slate-200 border border-transparent';
+        panelHill.classList.remove('hidden');
+        panelGf2.classList.add('hidden');
+      } else {
+        tabGf2.className = 'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-sm';
+        tabHill.className = 'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none text-slate-400 hover:text-slate-200 border border-transparent';
+        panelGf2.classList.remove('hidden');
+        panelHill.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // MODE 1: HILL CIPHER (MOD 26) STATE & LOGIC
+    // =========================================================================
+    const hillState = {
+      operation: 'encrypt', // 'encrypt' | 'decrypt'
+      blocks: [],           // array of 4-char strings
+      blockIdx: 0,
+      rowIdx: -1,           // -1 means ready before row 0; 0..3 active row
+      currentOutVec: [null, null, null, null],
+      outputChars: [],
+      isPlaying: false,
+      timer: null,
+      done: false,
+    };
+
+    function getHillSpeedMs() {
+      const val = parseInt(document.getElementById('hill-speed').value, 10);
+      // Map 1..10 -> 1400ms down to 120ms
+      const ms = Math.round(1540 - val * 142);
+      return Math.max(100, ms);
+    }
+
+    function updateHillSpeedLabel() {
+      document.getElementById('hill-speed-label').textContent = `${getHillSpeedMs()} ms / row`;
+    }
+
+    function parseHillBlocks(raw) {
+      const cleaned = raw.toUpperCase().replace(/[^A-Z]/g, '');
+      if (!cleaned) return [];
+      const rem = cleaned.length % 4;
+      const padded = rem === 0 ? cleaned : cleaned + 'X'.repeat(4 - rem);
+      const blocks = [];
+      for (let i = 0; i < padded.length; i += 4) {
+        blocks.push(padded.slice(i, i + 4));
+      }
+      return blocks;
+    }
+
+    function setHillOperation(op) {
+      hillState.operation = op;
+      const btnEnc = document.getElementById('hill-btn-enc');
+      const btnDec = document.getElementById('hill-btn-dec');
+
+      if (op === 'encrypt') {
+        btnEnc.className = 'rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        btnDec.className = 'rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+        document.getElementById('hill-input-label').textContent = 'Plaintext Message (A-Z)';
+        document.getElementById('hill-stage-formula').textContent = 'C = M · P mod 26';
+        document.getElementById('hill-matrix-title').textContent = 'Key Matrix M';
+        document.getElementById('hill-invec-title').textContent = 'Input P';
+        document.getElementById('hill-outvec-title').textContent = 'Output C';
+        document.getElementById('hill-output-heading').textContent = 'Assembled Ciphertext';
+        document.getElementById('hill-roundtrip-btn').textContent = 'Use ciphertext to decrypt';
+      } else {
+        btnDec.className = 'rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        btnEnc.className = 'rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+        document.getElementById('hill-input-label').textContent = 'Ciphertext Message (A-Z)';
+        document.getElementById('hill-stage-formula').textContent = 'P = M⁻¹ · C mod 26';
+        document.getElementById('hill-matrix-title').textContent = 'Inverse Matrix M⁻¹ (mod 26)';
+        document.getElementById('hill-invec-title').textContent = 'Input C';
+        document.getElementById('hill-outvec-title').textContent = 'Output P';
+        document.getElementById('hill-output-heading').textContent = 'Recovered Plaintext';
+        document.getElementById('hill-roundtrip-btn').textContent = 'Use plaintext to encrypt';
+      }
+      resetHill();
+    }
+
+    function stopHillTimer() {
+      hillState.isPlaying = false;
+      if (hillState.timer) {
+        clearInterval(hillState.timer);
+        hillState.timer = null;
+      }
+      document.getElementById('hill-play-icon').textContent = '▶';
+      document.getElementById('hill-play-text').textContent = 'Play';
+    }
+
+    function toggleHillPlay() {
+      if (hillState.isPlaying) {
+        stopHillTimer();
+      } else {
+        if (hillState.done) {
+          resetHill();
+        }
+        if (hillState.blocks.length === 0) return;
+        hillState.isPlaying = true;
+        document.getElementById('hill-play-icon').textContent = '❚❚';
+        document.getElementById('hill-play-text').textContent = 'Pause';
+        stepHill();
+        hillState.timer = setInterval(() => {
+          if (hillState.done) {
+            stopHillTimer();
+          } else {
+            stepHill();
+          }
+        }, getHillSpeedMs());
+      }
+    }
+
+    function resetHill() {
+      stopHillTimer();
+      const raw = document.getElementById('hill-input').value;
+      hillState.blocks = parseHillBlocks(raw);
+      hillState.blockIdx = 0;
+      hillState.rowIdx = -1;
+      hillState.currentOutVec = [null, null, null, null];
+      hillState.outputChars = [];
+      hillState.done = hillState.blocks.length === 0;
+      renderHill();
+    }
+
+    function stepHill() {
+      if (hillState.blocks.length === 0 || hillState.done) {
+        stopHillTimer();
+        return;
+      }
+
+      // Advance row or move to next block
+      if (hillState.rowIdx < 3) {
+        hillState.rowIdx++;
+      } else {
+        // Move to next block
+        if (hillState.blockIdx + 1 < hillState.blocks.length) {
+          hillState.blockIdx++;
+          hillState.rowIdx = 0;
+          hillState.currentOutVec = [null, null, null, null];
+        } else {
+          hillState.done = true;
+          stopHillTimer();
+          renderHill();
+          return;
+        }
+      }
+
+      const mat = hillState.operation === 'encrypt' ? MATRIX_M : MATRIX_INV_MOD26;
+      const blockStr = hillState.blocks[hillState.blockIdx];
+      const vec = [...blockStr].map(ch => ch.charCodeAt(0) - 65);
+      const r = hillState.rowIdx;
+
+      let sum = 0;
+      for (let c = 0; c < 4; c++) {
+        sum += mat[r][c] * vec[c];
+      }
+      const modVal = ((sum % 26) + 26) % 26;
+      const outChar = String.fromCharCode(65 + modVal);
+
+      hillState.currentOutVec[r] = { val: modVal, char: outChar };
+      hillState.outputChars.push(outChar);
+
+      // Check if we just finished the last row of the last block
+      if (hillState.blockIdx === hillState.blocks.length - 1 && hillState.rowIdx === 3) {
+        hillState.done = true;
+        stopHillTimer();
+      }
+
+      renderHill();
+    }
+
+    function hillRoundTrip() {
+      // If simulation hasn't completed yet, compute full output immediately so user can test round-trip seamlessly
+      let fullOut = hillState.outputChars.join('');
+      if (!hillState.done || fullOut.length !== hillState.blocks.length * 4) {
+        const mat = hillState.operation === 'encrypt' ? MATRIX_M : MATRIX_INV_MOD26;
+        const blocks = parseHillBlocks(document.getElementById('hill-input').value);
+        fullOut = blocks.map(blk => {
+          const vec = [...blk].map(ch => ch.charCodeAt(0) - 65);
+          return matVecMul(mat, vec, 26).map(v => String.fromCharCode(65 + v)).join('');
+        }).join('');
+      }
+      if (!fullOut) return;
+      document.getElementById('hill-input').value = fullOut;
+      setHillOperation(hillState.operation === 'encrypt' ? 'decrypt' : 'encrypt');
+      showToast('Loaded output and switched mode');
+    }
+
+    function copyHillOutput() {
+      copyTextToClipboard(hillState.outputChars.join(''), 'Copied Hill output');
+    }
+
+    function renderHill() {
+      const mat = hillState.operation === 'encrypt' ? MATRIX_M : MATRIX_INV_MOD26;
+      const blocks = hillState.blocks;
+      const bIdx = hillState.blockIdx;
+      const rIdx = hillState.rowIdx;
+
+      // Progress badge
+      const totalBlocks = blocks.length;
+      document.getElementById('hill-progress-badge').textContent = totalBlocks === 0
+        ? 'No valid letters'
+        : `Block ${Math.min(bIdx + 1, totalBlocks)} of ${totalBlocks} | Row ${Math.max(0, rIdx + 1)} of 4`;
+
+      // Block pipeline strip
+      const strip = document.getElementById('hill-blocks-strip');
+      if (totalBlocks === 0) {
+        strip.innerHTML = '<span class="text-xs text-slate-500">Enter at least one ASCII letter (A-Z) above.</span>';
+      } else {
+        strip.innerHTML = blocks.map((blk, i) => {
+          let cls = 'border-slate-700 bg-slate-900 text-slate-400';
+          if (i < bIdx || (i === bIdx && hillState.done)) {
+            cls = 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+          } else if (i === bIdx) {
+            cls = 'border-amber-500 bg-amber-500/15 text-amber-200 shadow-md shadow-amber-500/10';
+          }
+          return `
+            <div class="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-sm font-semibold transition-all ${cls}">
+              <span class="text-[10px] opacity-60">#${i + 1}</span>
+              <span class="tracking-widest">${blk}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Active block input vector
+      const activeBlock = blocks[bIdx] || '----';
+      const inVec = blocks[bIdx] ? [...activeBlock].map(ch => ({ char: ch, val: ch.charCodeAt(0) - 65 })) : [null, null, null, null];
+
+      // Render 4x4 Matrix
+      const matGrid = document.getElementById('hill-matrix-grid');
+      let matHtml = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const val = mat[r][c];
+          const isRowActive = r === rIdx;
+          const isNonZeroActive = isRowActive && val !== 0;
+          let cellCls = 'border-slate-800 bg-slate-900/90 text-slate-400';
+          if (isNonZeroActive) {
+            cellCls = 'border-amber-400 bg-amber-500/25 text-amber-200 font-bold pulse-amber';
+          } else if (isRowActive) {
+            cellCls = 'border-amber-500/40 bg-amber-500/10 text-amber-400/60';
+          } else if (val !== 0) {
+            cellCls = 'border-slate-700/80 bg-slate-800/70 text-slate-200';
+          }
+          matHtml += `
+            <div class="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-lg border font-mono text-sm sm:text-base transition-all ${cellCls}">
+              ${val}
+            </div>
+          `;
+        }
+      }
+      matGrid.innerHTML = matHtml;
+
+      // Render Input Column Vector
+      const inGrid = document.getElementById('hill-invec-grid');
+      let inHtml = '';
+      for (let c = 0; c < 4; c++) {
+        const item = inVec[c];
+        const isMultiplying = rIdx >= 0 && mat[rIdx][c] !== 0;
+        let cls = 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+        if (isMultiplying) {
+          cls = 'border-cyan-400 bg-cyan-500/25 text-cyan-100 pulse-cyan';
+        }
+        inHtml += `
+          <div class="flex h-11 sm:h-12 w-24 items-center justify-between rounded-lg border px-3 font-mono text-sm transition-all ${cls}">
+            <span class="font-bold">${item ? item.char : '-'}</span>
+            <span class="text-xs opacity-80">${item ? item.val : '--'}</span>
+          </div>
+        `;
+      }
+      inGrid.innerHTML = inHtml;
+
+      // Render Output Column Vector
+      const outGrid = document.getElementById('hill-outvec-grid');
+      let outHtml = '';
+      for (let r = 0; r < 4; r++) {
+        const outItem = hillState.currentOutVec[r];
+        const isJustComputed = r === rIdx && outItem !== null;
+        let cls = 'border-slate-800 bg-slate-900/60 text-slate-600';
+        if (isJustComputed) {
+          cls = 'border-emerald-400 bg-emerald-500/25 text-emerald-200 pop-in';
+        } else if (outItem !== null) {
+          cls = 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300';
+        }
+        outHtml += `
+          <div class="flex h-11 sm:h-12 w-24 items-center justify-between rounded-lg border px-3 font-mono text-sm transition-all ${cls}">
+            <span class="text-xs opacity-80">${outItem ? outItem.val : '--'}</span>
+            <span class="font-bold">${outItem ? outItem.char : '-'}</span>
+          </div>
+        `;
+      }
+      outGrid.innerHTML = outHtml;
+
+      // Live Step-by-Step Equation
+      const eqEl = document.getElementById('hill-equation-display');
+      if (rIdx >= 0 && blocks[bIdx]) {
+        const terms = [];
+        let sum = 0;
+        for (let c = 0; c < 4; c++) {
+          const mVal = mat[rIdx][c];
+          const vVal = inVec[c].val;
+          sum += mVal * vVal;
+          if (mVal !== 0) {
+            terms.push(`<span class="text-amber-300 font-semibold">${mVal}</span>×<span class="text-cyan-300 font-semibold">${vVal}</span>`);
+          } else {
+            terms.push(`<span class="text-slate-500">0×${vVal}</span>`);
+          }
+        }
+        const outObj = hillState.currentOutVec[rIdx];
+        eqEl.innerHTML = `
+          <span class="text-slate-400">Row ${rIdx}:</span>
+          ( ${terms.join(' + ')} ) mod 26
+          = <span class="text-slate-300">${sum} mod 26</span>
+          = <span class="text-emerald-300 font-bold">${outObj.val}</span>
+          → <span class="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300 font-bold">${outObj.char}</span>
+        `;
+      } else {
+        eqEl.innerHTML = '<span class="text-slate-500">Press Play or Step to begin row-by-row matrix multiplication.</span>';
+      }
+
+      // Final Output Display
+      const totalChars = totalBlocks * 4;
+      document.getElementById('hill-output-count').textContent = `${hillState.outputChars.length} / ${totalChars} characters`;
+      const outDisplay = document.getElementById('hill-output-display');
+      if (hillState.outputChars.length === 0) {
+        outDisplay.innerHTML = '<span class="text-slate-600 text-sm tracking-normal">Waiting for computation...</span>';
+      } else {
+        // Group in 4-letter chunks for readability
+        const joined = hillState.outputChars.join('');
+        const grouped = joined.match(/.{1,4}/g).join(' ');
+        outDisplay.textContent = grouped;
+      }
+    }
+
+    // =========================================================================
+    // MODE 2: GF(2) KEYSTREAM CIPHER STATE & LOGIC
+    // =========================================================================
+    const gf2State = {
+      operation: 'encrypt', // 'encrypt' (UTF-8 -> hex) | 'decrypt' (hex -> UTF-8)
+      seed: 0b1000,         // 1..15
+      inputBytes: [],       // Uint8Array or array of bytes
+      outputBytes: [],      // completed bytes
+      currentOutByte: 0,
+      byteIdx: 0,
+      bitIdx: 0,            // 0..7 (MSB first)
+      currentState: 0b1000, // 4-bit int
+      lastXor: null,        // { inBit, keyBit, outBit }
+      tape: [],             // array of { inBit, keyBit, outBit, isByteStart }
+      isPlaying: false,
+      timer: null,
+      done: false,
+      error: '',
+    };
+
+    function getGf2SpeedMs() {
+      const val = parseInt(document.getElementById('gf2-speed').value, 10);
+      // Map 1..10 -> 1000ms down to 50ms
+      const ms = Math.round(1100 - val * 105);
+      return Math.max(45, ms);
+    }
+
+    function updateGf2SpeedLabel() {
+      document.getElementById('gf2-speed-label').textContent = `${getGf2SpeedMs()} ms / bit`;
+    }
+
+    function initGf2SeedOptions() {
+      const sel = document.getElementById('gf2-seed');
+      let html = '';
+      for (let i = 1; i <= 15; i++) {
+        const selected = i === 8 ? 'selected' : '';
+        html += `<option value="${i}" ${selected}>${toBin4(i)} (${i})</option>`;
+      }
+      sel.innerHTML = html;
+    }
+
+    function initGf2MatrixGrid() {
+      const grid = document.getElementById('gf2-matrix-grid');
+      let html = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const val = MATRIX_M[r][c];
+          const cls = val === 1
+            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300 font-bold'
+            : 'border-slate-800 bg-slate-900 text-slate-600';
+          html += `<div class="flex h-8 w-8 items-center justify-center rounded border font-mono text-xs ${cls}">${val}</div>`;
+        }
+      }
+      grid.innerHTML = html;
+    }
+
+    function parseGf2Input() {
+      const raw = document.getElementById('gf2-input').value;
+      gf2State.error = '';
+      if (gf2State.operation === 'encrypt') {
+        const encoder = new TextEncoder();
+        return Array.from(encoder.encode(raw));
+      } else {
+        const cleanHex = raw.replace(/\s+/g, '');
+        if (cleanHex.length === 0) return [];
+        if (cleanHex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(cleanHex)) {
+          gf2State.error = 'Decrypt mode requires valid even-length hexadecimal (0-9, a-f).';
+          return [];
+        }
+        const bytes = [];
+        for (let i = 0; i < cleanHex.length; i += 2) {
+          bytes.push(parseInt(cleanHex.slice(i, i + 2), 16));
+        }
+        return bytes;
+      }
+    }
+
+    function setGf2Operation(op) {
+      gf2State.operation = op;
+      const btnEnc = document.getElementById('gf2-btn-enc');
+      const btnDec = document.getElementById('gf2-btn-dec');
+
+      if (op === 'encrypt') {
+        btnEnc.className = 'rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        btnDec.className = 'rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+        document.getElementById('gf2-input-label').textContent = 'UTF-8 Plaintext Input';
+        document.getElementById('gf2-input-hint').textContent = 'Any UTF-8 characters';
+        document.getElementById('gf2-output-heading').textContent = 'Live Hex Ciphertext Output';
+        document.getElementById('gf2-roundtrip-btn').textContent = 'Feed hex into decrypt';
+      } else {
+        btnDec.className = 'rounded-lg py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        btnEnc.className = 'rounded-lg py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+        document.getElementById('gf2-input-label').textContent = 'Hex Ciphertext Input';
+        document.getElementById('gf2-input-hint').textContent = 'Even-length hex bytes';
+        document.getElementById('gf2-output-heading').textContent = 'Live Decoded UTF-8 Plaintext';
+        document.getElementById('gf2-roundtrip-btn').textContent = 'Feed text into encrypt';
+      }
+      resetGf2();
+    }
+
+    function stopGf2Timer() {
+      gf2State.isPlaying = false;
+      if (gf2State.timer) {
+        clearInterval(gf2State.timer);
+        gf2State.timer = null;
+      }
+      document.getElementById('gf2-play-icon').textContent = '▶';
+      document.getElementById('gf2-play-text').textContent = 'Play';
+    }
+
+    function toggleGf2Play() {
+      if (gf2State.isPlaying) {
+        stopGf2Timer();
+      } else {
+        if (gf2State.done) {
+          resetGf2();
+        }
+        if (gf2State.inputBytes.length === 0) return;
+        gf2State.isPlaying = true;
+        document.getElementById('gf2-play-icon').textContent = '❚❚';
+        document.getElementById('gf2-play-text').textContent = 'Pause';
+        stepGf2Bit();
+        gf2State.timer = setInterval(() => {
+          if (gf2State.done) {
+            stopGf2Timer();
+          } else {
+            stepGf2Bit();
+          }
+        }, getGf2SpeedMs());
+      }
+    }
+
+    function resetGf2() {
+      stopGf2Timer();
+      gf2State.seed = parseInt(document.getElementById('gf2-seed').value, 10) || 8;
+      gf2State.inputBytes = parseGf2Input();
+      gf2State.outputBytes = [];
+      gf2State.currentOutByte = 0;
+      gf2State.byteIdx = 0;
+      gf2State.bitIdx = 0;
+      gf2State.currentState = gf2State.seed;
+      gf2State.lastXor = null;
+      gf2State.tape = [];
+      gf2State.done = gf2State.inputBytes.length === 0;
+      renderGf2();
+    }
+
+    function stepGf2Bit(skipRender = false) {
+      if (gf2State.inputBytes.length === 0 || gf2State.done) {
+        stopGf2Timer();
+        return;
+      }
+
+      const byteVal = gf2State.inputBytes[gf2State.byteIdx];
+      const inBit = (byteVal >> (7 - gf2State.bitIdx)) & 1;
+
+      // Tap state[0] (MSB of 4-bit state)
+      const stateBits = intToBits4(gf2State.currentState);
+      const keyBit = stateBits[0];
+      const outBit = inBit ^ keyBit;
+
+      gf2State.lastXor = { inBit, keyBit, outBit, prevState: gf2State.currentState };
+      gf2State.tape.push({
+        inBit,
+        keyBit,
+        outBit,
+        isByteStart: gf2State.bitIdx === 0 && gf2State.byteIdx > 0,
+      });
+
+      gf2State.currentOutByte = (gf2State.currentOutByte << 1) | outBit;
+
+      // Advance state: v_{k+1} = M * v_k (mod 2)
+      const nextBits = matVecMul(MATRIX_M, stateBits, 2);
+      gf2State.currentState = bits4ToInt(nextBits);
+
+      // Advance bit/byte pointers
+      gf2State.bitIdx++;
+      if (gf2State.bitIdx === 8) {
+        gf2State.outputBytes.push(gf2State.currentOutByte);
+        gf2State.currentOutByte = 0;
+        gf2State.bitIdx = 0;
+        gf2State.byteIdx++;
+        if (gf2State.byteIdx >= gf2State.inputBytes.length) {
+          gf2State.done = true;
+          stopGf2Timer();
+        }
+      }
+
+      if (!skipRender) {
+        renderGf2();
+      }
+    }
+
+    function stepGf2Byte() {
+      if (gf2State.inputBytes.length === 0 || gf2State.done) return;
+      const remainingInByte = 8 - gf2State.bitIdx;
+      for (let i = 0; i < remainingInByte; i++) {
+        if (gf2State.done) break;
+        stepGf2Bit(true);
+      }
+      renderGf2();
+    }
+
+    function computeFullGf2OutputBytes() {
+      const bytes = parseGf2Input();
+      let st = parseInt(document.getElementById('gf2-seed').value, 10) || 8;
+      const out = [];
+      for (let b = 0; b < bytes.length; b++) {
+        let outByte = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const inBit = (bytes[b] >> (7 - bit)) & 1;
+          const bits = intToBits4(st);
+          const keyBit = bits[0];
+          outByte = (outByte << 1) | (inBit ^ keyBit);
+          st = bits4ToInt(matVecMul(MATRIX_M, bits, 2));
+        }
+        out.push(outByte);
+      }
+      return out;
+    }
+
+    function getGf2OutputString(bytesArr) {
+      if (gf2State.operation === 'encrypt') {
+        return bytesArr.map(b => b.toString(16).padStart(2, '0')).join('');
+      } else {
+        try {
+          const decoder = new TextDecoder('utf-8', { fatal: false });
+          return decoder.decode(new Uint8Array(bytesArr));
+        } catch {
+          return '';
+        }
+      }
+    }
+
+    function gf2RoundTrip() {
+      const bytes = gf2State.done && gf2State.outputBytes.length === gf2State.inputBytes.length
+        ? gf2State.outputBytes
+        : computeFullGf2OutputBytes();
+      if (bytes.length === 0) return;
+
+      const outStr = getGf2OutputString(bytes);
+      document.getElementById('gf2-input').value = outStr;
+      setGf2Operation(gf2State.operation === 'encrypt' ? 'decrypt' : 'encrypt');
+      showToast('Fed output into opposite mode');
+    }
+
+    function copyGf2Output() {
+      const outStr = getGf2OutputString(gf2State.outputBytes);
+      copyTextToClipboard(outStr, 'Copied GF(2) output');
+    }
+
+    function renderOrbitSvg() {
+      const svg = document.getElementById('gf2-orbit-svg');
+      const cx = 190;
+      const cy = 190;
+      const r = 148;
+      const n = ORBIT_CYCLE.length;
+
+      // Determine which state is currently active (displaying the state about to be tapped)
+      const activeVal = gf2State.currentState;
+      const activeIdx = ORBIT_CYCLE.indexOf(activeVal);
+      const nextIdx = (activeIdx + 1) % n;
+
+      // Build coordinates
+      const pts = ORBIT_CYCLE.map((val, i) => {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        return {
+          val,
+          x: cx + r * Math.cos(angle),
+          y: cy + r * Math.sin(angle),
+        };
+      });
+
+      let html = `
+        <defs>
+          <marker id="arrow-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+          </marker>
+        </defs>
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4 4" />
+      `;
+
+      // Directional edges between consecutive states
+      for (let i = 0; i < n; i++) {
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy);
+        // Shorten line so it starts/ends at node edges (radius ~21)
+        const offset = 23;
+        const x1 = p1.x + (dx / dist) * offset;
+        const y1 = p1.y + (dy / dist) * offset;
+        const x2 = p2.x - (dx / dist) * (offset + 2);
+        const y2 = p2.y - (dy / dist) * (offset + 2);
+
+        const isActiveEdge = i === activeIdx;
+        html += `
+          <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
+            stroke="${isActiveEdge ? '#f59e0b' : '#334155'}"
+            stroke-width="${isActiveEdge ? '2.5' : '1.4'}"
+            marker-end="url(#${isActiveEdge ? 'arrow-active' : 'arrow-dim'})" />
+        `;
+      }
+
+      // Nodes
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        const isCurrent = i === activeIdx;
+        const isNext = i === nextIdx;
+
+        let fill = '#0f172a';
+        let stroke = '#334155';
+        let textFill = '#94a3b8';
+        let sw = '1.5';
+
+        if (isCurrent) {
+          fill = '#451a03';
+          stroke = '#f59e0b';
+          textFill = '#fde68a';
+          sw = '2.5';
+        } else if (isNext) {
+          fill = '#1e293b';
+          stroke = '#d97706';
+          textFill = '#fcd34d';
+          sw = '1.8';
+        }
+
+        html += `
+          <g>
+            ${isCurrent ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="25" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="4" />` : ''}
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="20" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />
+            <text x="${p.x.toFixed(1)}" y="${(p.y + 3.5).toFixed(1)}" text-anchor="middle" fill="${textFill}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="${isCurrent ? '700' : '500'}">
+              ${toBin4(p.val)}
+            </text>
+          </g>
+        `;
+      }
+
+      // Centre readout
+      const tapBit = (activeVal >> 3) & 1;
+      html += `
+        <g>
+          <text x="${cx}" y="${cy - 24}" text-anchor="middle" fill="#64748b" font-family="Inter, sans-serif" font-size="10" font-weight="600" letter-spacing="1">CURRENT STATE</text>
+          <text x="${cx}" y="${cy + 6}" text-anchor="middle" fill="#fcd34d" font-family="JetBrains Mono, monospace" font-size="26" font-weight="700">${toBin4(activeVal)}</text>
+          <text x="${cx}" y="${cy + 28}" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="11">dec ${activeVal} | tap: <tspan fill="#f59e0b" font-weight="700">${tapBit}</tspan></text>
+        </g>
+      `;
+
+      svg.innerHTML = html;
+    }
+
+    function renderGf2() {
+      // Error message
+      const errEl = document.getElementById('gf2-error');
+      if (gf2State.error) {
+        errEl.textContent = gf2State.error;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+
+      // 1. Orbit Ring SVG
+      renderOrbitSvg();
+
+      // 2. Matrix State Engine vectors
+      const currBits = intToBits4(gf2State.currentState);
+      const nextBits = matVecMul(MATRIX_M, currBits, 2);
+
+      document.getElementById('gf2-curr-state').innerHTML = currBits.map((b, idx) => {
+        const isTap = idx === 0;
+        const cls = isTap
+          ? 'border-amber-400 bg-amber-500/25 text-amber-200 font-bold'
+          : 'border-slate-700 bg-slate-900 text-slate-300';
+        return `<div class="flex h-8 w-12 items-center justify-center rounded border font-mono text-xs ${cls}">${b}${isTap ? '<span class="ml-1 text-[9px] text-amber-400">★</span>' : ''}</div>`;
+      }).join('');
+
+      document.getElementById('gf2-next-state').innerHTML = nextBits.map(b => {
+        const cls = b === 1
+          ? 'border-slate-600 bg-slate-800 text-slate-100 font-bold'
+          : 'border-slate-800 bg-slate-900 text-slate-500';
+        return `<div class="flex h-8 w-10 items-center justify-center rounded border font-mono text-xs ${cls}">${b}</div>`;
+      }).join('');
+
+      // 3. Active Byte & XOR Gate
+      const totalBytes = gf2State.inputBytes.length;
+      const bIdx = Math.min(gf2State.byteIdx, Math.max(0, totalBytes - 1));
+      document.getElementById('gf2-byte-status').textContent = totalBytes === 0
+        ? 'No input bytes'
+        : gf2State.done
+          ? `Completed ${totalBytes} bytes`
+          : `Byte ${gf2State.byteIdx + 1} of ${totalBytes} | Bit ${gf2State.bitIdx} of 7`;
+
+      const byteBitsEl = document.getElementById('gf2-byte-bits');
+      const activeCharEl = document.getElementById('gf2-active-char');
+
+      if (totalBytes === 0) {
+        activeCharEl.textContent = '--';
+        byteBitsEl.innerHTML = Array(8).fill('<div class="flex h-8 items-center justify-center rounded border border-slate-800 bg-slate-900 font-mono text-xs text-slate-600">-</div>').join('');
+      } else {
+        const byteVal = gf2State.inputBytes[bIdx];
+        const hexStr = '0x' + byteVal.toString(16).padStart(2, '0').toUpperCase();
+        const printable = (byteVal >= 32 && byteVal <= 126) ? `'${String.fromCharCode(byteVal)}' ` : '';
+        activeCharEl.textContent = `${printable}(${hexStr})`;
+
+        const binStr = toBin8(byteVal);
+        byteBitsEl.innerHTML = [...binStr].map((ch, i) => {
+          let cls = 'border-slate-800 bg-slate-900 text-slate-500';
+          if (!gf2State.done && i === gf2State.bitIdx) {
+            cls = 'border-cyan-400 bg-cyan-500/25 text-cyan-200 font-bold pulse-cyan';
+          } else if (gf2State.done || i < gf2State.bitIdx) {
+            cls = 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+          }
+          return `<div class="flex h-8 items-center justify-center rounded border font-mono text-xs transition-all ${cls}">${ch}</div>`;
+        }).join('');
+      }
+
+      // XOR gate boxes
+      const xorIn = document.getElementById('gf2-xor-in');
+      const xorKey = document.getElementById('gf2-xor-key');
+      const xorOut = document.getElementById('gf2-xor-out');
+
+      if (gf2State.lastXor) {
+        xorIn.textContent = gf2State.lastXor.inBit;
+        xorKey.textContent = gf2State.lastXor.keyBit;
+        xorOut.textContent = gf2State.lastXor.outBit;
+      } else {
+        xorIn.textContent = '-';
+        xorKey.textContent = '-';
+        xorOut.textContent = '-';
+      }
+
+      // 4. Scrolling 3-Row Bit Tape
+      document.getElementById('gf2-tape-count').textContent = `${gf2State.tape.length} bits processed`;
+      const tapeIn = document.getElementById('gf2-tape-in');
+      const tapeKey = document.getElementById('gf2-tape-key');
+      const tapeOut = document.getElementById('gf2-tape-out');
+
+      if (gf2State.tape.length === 0) {
+        tapeIn.innerHTML = '<span class="text-slate-600">Press Play or Step Bit...</span>';
+        tapeKey.innerHTML = '<span class="text-slate-600">-</span>';
+        tapeOut.innerHTML = '<span class="text-slate-600">-</span>';
+      } else {
+        let inHtml = '';
+        let keyHtml = '';
+        let outHtml = '';
+        for (let i = 0; i < gf2State.tape.length; i++) {
+          const item = gf2State.tape[i];
+          const sep = item.isByteStart ? 'ml-2' : '';
+          inHtml += `<span class="${sep} flex h-6 w-5 items-center justify-center rounded bg-cyan-500/15 text-cyan-300">${item.inBit}</span>`;
+          keyHtml += `<span class="${sep} flex h-6 w-5 items-center justify-center rounded bg-amber-500/15 text-amber-300">${item.keyBit}</span>`;
+          outHtml += `<span class="${sep} flex h-6 w-5 items-center justify-center rounded bg-emerald-500/15 text-emerald-300">${item.outBit}</span>`;
+        }
+        tapeIn.innerHTML = inHtml;
+        tapeKey.innerHTML = keyHtml;
+        tapeOut.innerHTML = outHtml;
+
+        // Auto-scroll tape to right end
+        const scroller = document.getElementById('gf2-tape-scroll');
+        scroller.scrollLeft = scroller.scrollWidth;
+      }
+
+      // 5. Live Output Assembly
+      document.getElementById('gf2-output-bytes-count').textContent = `${gf2State.outputBytes.length} / ${totalBytes} bytes`;
+      const outDisplay = document.getElementById('gf2-output-display');
+      if (gf2State.outputBytes.length === 0) {
+        outDisplay.innerHTML = '<span class="text-slate-600 text-sm tracking-normal">Waiting for completed bytes...</span>';
+      } else {
+        const outStr = getGf2OutputString(gf2State.outputBytes);
+        if (gf2State.operation === 'encrypt') {
+          // Format hex in pairs for readability
+          outDisplay.textContent = outStr.match(/.{1,2}/g).join(' ');
+        } else {
+          outDisplay.textContent = outStr;
+        }
+      }
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INITIALISATION
+    // =========================================================================
+    document.getElementById('hill-input').addEventListener('input', resetHill);
+    document.getElementById('hill-speed').addEventListener('input', () => {
+      updateHillSpeedLabel();
+      if (hillState.isPlaying) {
+        clearInterval(hillState.timer);
+        hillState.timer = setInterval(() => {
+          if (hillState.done) stopHillTimer();
+          else stepHill();
+        }, getHillSpeedMs());
+      }
+    });
+
+    document.getElementById('gf2-input').addEventListener('input', resetGf2);
+    document.getElementById('gf2-seed').addEventListener('change', resetGf2);
+    document.getElementById('gf2-speed').addEventListener('input', () => {
+      updateGf2SpeedLabel();
+      if (gf2State.isPlaying) {
+        clearInterval(gf2State.timer);
+        gf2State.timer = setInterval(() => {
+          if (gf2State.done) stopGf2Timer();
+          else stepGf2Bit();
+        }, getGf2SpeedMs());
+      }
+    });
+
+    // Boot up
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHillSpeedLabel();
+      resetHill();
+
+      initGf2SeedOptions();
+      initGf2MatrixGrid();
+      updateGf2SpeedLabel();
+      resetGf2();
+    });
+  </script>
+</body>
+</html>
